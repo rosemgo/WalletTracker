@@ -218,6 +218,24 @@ class TradeRepublicCompletionTest {
     }
 
     @Test
+    void aRefundOfTheFinancialTransactionTaxIsATaxRefund() {
+        // La FTT addebitata per errore e restituita (V48, docs/31 parte N): dalla banca arrivano solo data e importo,
+        // il file dà la causale, e la regola di partenza la mette tra i rimborsi.
+        bare("2026-07-25", "3.29");
+        String csv = TradeRepublicCsvTest.HEADER + """
+
+                "2026-07-25T08:29:21.779977Z","2026-07-25","DEFAULT","CASH","MANUAL_CASH_TRANSFER","","","","","","3.290000","","","EUR","","","","FTT incorrectly charged","id-30","","","",""
+                """;
+
+        assertThat(importFile(csv)).hasStatusOk().bodyJson().extractingPath("$.completed").isEqualTo(1);
+
+        BankTransaction refund = find("2026-07-25", "3.29");
+        assertThat(refund.getDescription()).isEqualTo("FTT incorrectly charged");
+        assertThat(refund.getType()).isEqualTo(TransactionType.INCOME);
+        assertThat(refund.getCategory().getId()).isEqualTo(categoryId("Rimborsi fiscali e bonus"));
+    }
+
+    @Test
     void theOldAddressOfTheCompletionIsGone() {
         // La pagina "Completa i movimenti" è stata unita a Importa (docs/importa-file.md, parte J): le sue API non
         // ci sono più.

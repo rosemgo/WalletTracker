@@ -29,6 +29,8 @@ sincronizzazione, e aggiungerli creerebbe doppioni.
 | J | sicurezza e dati personali |
 | K | esercizi guidati, con le soluzioni |
 | L | aggiornamento: gli acquisti di titoli, i mesi prima dello storico della banca, le regole V26 |
+| M | correzione: le righe appena prima della banca non si perdono più |
+| N | la regola V48: il rimborso della tassa sulle transazioni |
 
 > Prerequisiti: `docs/25` (l'import CSV), `docs/03` (classificazione e regole), e `git pull`. Al primo avvio
 > Flyway applica la **V25** e la **V26**.
@@ -519,3 +521,40 @@ conto collegato, che usano lo stesso piano (`docs/importa-file.md`, parte I).
 
 Il rischio che resta è piccolo: la stessa operazione con un importo diverso tra file e banca. Con Trade Republic non
 succede: il file dà il netto (`amount + fee + tax`), come la banca.
+
+---
+
+## Parte N: il rimborso della tassa sulle transazioni (V48)
+
+**Il caso vero.** Con l'esercizio dei diritti di un aumento di capitale, Trade Republic ha addebitato 3,29 € di tassa
+sulle transazioni finanziarie (FTT, la "Tobin tax"), che non era dovuta, e qualche giorno dopo li ha restituiti. Nel file
+la tassa è dentro la riga dell'acquisto (`CAPITAL_INC_CASH`: `amount` −822,40, `tax` −3,29, sul conto −825,69), mentre il
+rimborso è una riga a parte:
+
+```
+"MANUAL_CASH_TRANSFER", "amount": "3.290000", "description": "FTT incorrectly charged"
+```
+
+Nessuna regola di partenza conosceva quella causale: il movimento restava un'entrata senza categoria.
+
+**La regola.** La migrazione `V48__rimborso_ftt_trade_republic.sql` aggiunge una regola di partenza, come la V25 e la
+V26:
+
+| Nome | Testo | Importo | Tipo | Categoria |
+|---|---|---|---|---|
+| Rimborso della tassa sulle transazioni (Trade Republic) | contiene `FTT incorrectly charged` | positivo | Entrata | Rimborsi fiscali e bonus |
+
+La categoria si cerca per chiave (`TAX_REFUNDS`, V43): funziona anche in inglese o con la categoria rinominata.
+
+**Perché un'entrata e non "Acquisto titoli".** Contarlo come acquisto (con il segno più) riporterebbe l'acquisto Unipol a
+822,40 €, il costo vero dei titoli. Ma il rimborso è arrivato come un movimento a sé, in un altro giorno: tra i rimborsi
+resta visibile nella storia delle entrate, ed è quello che si cerca quando si controlla l'estratto conto. Chi preferisce
+l'altra lettura può cambiarla con "Conta come" sul movimento, o con una sua regola: una regola dell'utente con priorità
+più alta viene prima, e una scelta fatta a mano vince sempre.
+
+**Perché in sviluppo e non dall'utente.** Una regola creata nella pagina Regole vale solo per quell'installazione. Una
+regola di partenza arriva a tutti con l'aggiornamento: Flyway applica la migrazione al primo avvio, e i movimenti già
+presenti la prendono alla prossima classificazione (sincronizzazione, importazione o modifica di una regola).
+
+**La prova.** `TradeRepublicCompletionTest.aRefundOfTheFinancialTransactionTaxIsATaxRefund`: un movimento della banca
+senza testo, completato con la riga del file, diventa un'entrata in "Rimborsi fiscali e bonus".
