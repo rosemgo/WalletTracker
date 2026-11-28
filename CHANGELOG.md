@@ -48,6 +48,12 @@ changes something important for those who use it.
 - **Overview: the things to fix higher up.** The "transactions to review" and "suggested categories" boxes come right
   after the expenses by category: on the phone before the cash, on the computer above the investments. Before, they
   were at the bottom of the page.
+- **Trade Republic: capital increases recognised.** Exercising the rights of a capital increase ("Call on Intermediate
+  Securities") is now a **purchase of securities**: before, it counted as an expense without a category, in the
+  Overview and in the budgets, and it was missing from Investments. And when Trade Republic gives back the financial
+  transaction tax (the "Tobin tax") charged by mistake, the transaction "FTT incorrectly charged" goes by itself into
+  **Tax refunds and bonuses**. It also applies to the transactions already in the app, at the next update of the
+  account; those you corrected by hand stay as you left them.
 
 ## 1.3.0
 

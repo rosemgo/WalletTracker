@@ -29,6 +29,8 @@ sincronizzazione, e aggiungerli creerebbe doppioni.
 | J | sicurezza e dati personali |
 | K | esercizi guidati, con le soluzioni |
 | L | aggiornamento: gli acquisti di titoli, i mesi prima dello storico della banca, le regole V26 |
+| M | correzione: le righe appena prima della banca non si perdono più |
+| N | le regole V48: l'esercizio dei diritti e il rimborso della tassa sulle transazioni |
 
 > Prerequisiti: `docs/25` (l'import CSV), `docs/03` (classificazione e regole), e `git pull`. Al primo avvio
 > Flyway applica la **V25** e la **V26**.
@@ -519,3 +521,47 @@ conto collegato, che usano lo stesso piano (`docs/importa-file.md`, parte I).
 
 Il rischio che resta è piccolo: la stessa operazione con un importo diverso tra file e banca. Con Trade Republic non
 succede: il file dà il netto (`amount + fee + tax`), come la banca.
+
+---
+
+## Parte N: un aumento di capitale, due causali nuove (V48)
+
+**Il caso vero.** Un aumento di capitale Unipol: Trade Republic assegna i diritti, l'utente li esercita e compra le
+azioni nuove. Nell'acquisto addebita 3,29 € di tassa sulle transazioni finanziarie (FTT, la "Tobin tax"), che non era
+dovuta, e qualche giorno dopo li restituisce. Nel file:
+
+```
+"CAPITAL_INC_CASH", "name": "UNIPOL ASSICURAZIONI ANR.", "amount": "-822.400000", "tax": "-3.29",
+    "description": "Call on Intermediate Securities for ISIN IT0005733370"           (sul conto: -825,69)
+"MANUAL_CASH_TRANSFER", "amount": "3.290000", "description": "FTT incorrectly charged"
+```
+
+Nessuna regola di partenza conosceva queste due causali:
+
+- l'acquisto delle azioni nuove diventava una **spesa** senza categoria: 825,69 € nel Riepilogo e nei budget, e niente
+  in Investimenti. La regola degli acquisti della V26 guarda solo le causali che iniziano con "Buy trade";
+- il rimborso restava un'entrata senza categoria.
+
+**Le regole.** La migrazione `V48__regole_trade_republic_ftt_e_diritti.sql` ne aggiunge due, come la V25 e la V26:
+
+| Nome | Testo | Importo | Tipo | Categoria |
+|---|---|---|---|---|
+| Esercizio dei diritti (Trade Republic) | inizia con `Call on Intermediate Securities` | negativo | Acquisto titoli | nessuna |
+| Rimborso della tassa sulle transazioni (Trade Republic) | contiene `FTT incorrectly charged` | positivo | Entrata | Rimborsi fiscali e bonus |
+
+La categoria si cerca per chiave (`TAX_REFUNDS`, V43): funziona anche in inglese o con la categoria rinominata.
+
+**Perché il rimborso è un'entrata e non "Acquisto titoli".** Contarlo come acquisto (con il segno più) riporterebbe
+l'acquisto Unipol a 822,40 €, il costo vero dei titoli. Ma il rimborso è arrivato come un movimento a sé, in un altro
+giorno: tra i rimborsi resta visibile nella storia delle entrate, ed è quello che si cerca quando si controlla l'estratto
+conto. Chi preferisce l'altra lettura può cambiarla con "Conta come" sul movimento, o con una sua regola: una scelta
+fatta a mano vince sempre.
+
+**Perché in sviluppo e non dall'utente.** Una regola creata nella pagina Regole vale solo per quell'installazione. Una
+regola di partenza arriva a tutti con l'aggiornamento: Flyway applica la migrazione al primo avvio, e i movimenti già
+presenti la prendono alla prossima classificazione (sincronizzazione, importazione o modifica di una regola).
+
+**Le prove.** `TradeRepublicCompletionTest`: `exercisingTheRightsOfACapitalIncreaseIsABuy` (il movimento della banca
+senza testo, completato con la riga "Call on Intermediate Securities", diventa un acquisto di titoli con la società come
+controparte) e `aRefundOfTheFinancialTransactionTaxIsATaxRefund` (il rimborso diventa un'entrata in "Rimborsi fiscali e
+bonus").
