@@ -49,10 +49,12 @@ stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la rego
 - **Riepilogo: le cose da sistemare più in alto.** I riquadri "movimenti da verificare" e "categorie suggerite" vengono
   subito dopo le spese per categoria: sul telefono prima della liquidità, sul computer sopra gli investimenti. Prima
   erano in fondo alla pagina.
-- **Trade Republic: il rimborso della tassa sulle transazioni è riconosciuto.** Quando Trade Republic restituisce la
-  tassa sulle transazioni finanziarie (la "Tobin tax") addebitata per errore, il movimento "FTT incorrectly charged" va
-  da solo in **Rimborsi fiscali e bonus**, invece di restare un'entrata senza categoria. Vale anche per i movimenti già
-  presenti, al prossimo aggiornamento del conto; quelli corretti a mano restano come li hai lasciati.
+- **Trade Republic: aumenti di capitale riconosciuti.** L'esercizio dei diritti di un aumento di capitale ("Call on
+  Intermediate Securities") ora è un **acquisto di titoli**: prima contava come una spesa senza categoria, nel Riepilogo
+  e nei budget, e mancava in Investimenti. E quando Trade Republic restituisce la tassa sulle transazioni finanziarie (la
+  "Tobin tax") addebitata per errore, il movimento "FTT incorrectly charged" va da solo in **Rimborsi fiscali e bonus**.
+  Vale anche per i movimenti già presenti, al prossimo aggiornamento del conto; quelli corretti a mano restano come li
+  hai lasciati.
 
 ## 1.3.0
 

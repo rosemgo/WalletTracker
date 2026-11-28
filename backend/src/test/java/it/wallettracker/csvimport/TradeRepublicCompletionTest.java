@@ -236,6 +236,25 @@ class TradeRepublicCompletionTest {
     }
 
     @Test
+    void exercisingTheRightsOfACapitalIncreaseIsABuy() {
+        // L'esercizio dei diritti di un aumento di capitale (V48, docs/31 parte N): nel file "Call on Intermediate
+        // Securities", con l'importo e la tassa. Prima era una spesa senza categoria; ora è un acquisto di titoli, con
+        // la società come controparte.
+        bare("2026-07-28", "-825.69");
+        String csv = TradeRepublicCsvTest.HEADER + """
+
+                "2026-07-28T10:03:39.381022Z","2026-07-28","DEFAULT","CASH","CAPITAL_INC_CASH","SYNTHETIC","ALFA SPA ANR.","IT0000000009","","","-822.400000","","-3.29","EUR","","","","Call on Intermediate Securities for ISIN IT0000000009","id-31","","","",""
+                """;
+
+        assertThat(importFile(csv)).hasStatusOk().bodyJson().extractingPath("$.completed").isEqualTo(1);
+
+        BankTransaction buy = find("2026-07-28", "-825.69");
+        assertThat(buy.getCounterparty()).isEqualTo("ALFA SPA ANR.");
+        assertThat(buy.getType()).isEqualTo(TransactionType.SECURITIES_BUY);
+        assertThat(buy.getCategory()).isNull();
+    }
+
+    @Test
     void theOldAddressOfTheCompletionIsGone() {
         // La pagina "Completa i movimenti" è stata unita a Importa (docs/importa-file.md, parte J): le sue API non
         // ci sono più.
