@@ -49,6 +49,10 @@ stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la rego
 - **Riepilogo: le cose da sistemare più in alto.** I riquadri "movimenti da verificare" e "categorie suggerite" vengono
   subito dopo le spese per categoria: sul telefono prima della liquidità, sul computer sopra gli investimenti. Prima
   erano in fondo alla pagina.
+- **Riepilogo sul computer: la colonna di destra senza buchi.** Le schede di destra (spese per categoria, cose da
+  sistemare, in arrivo, investito) stanno di nuovo una sotto l'altra. Da quando la liquidità ha il grafico e l'elenco
+  dei conti, la colonna di sinistra è più alta, e le schede di destra si allargavano su tutta la sua altezza con grandi
+  spazi vuoti in mezzo.
 - **Trade Republic: aumenti di capitale riconosciuti.** L'esercizio dei diritti di un aumento di capitale ("Call on
   Intermediate Securities") ora è un **acquisto di titoli**: prima contava come una spesa senza categoria, nel Riepilogo
   e nei budget, e mancava in Investimenti. E quando Trade Republic restituisce la tassa sulle transazioni finanziarie (la

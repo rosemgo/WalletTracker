@@ -48,6 +48,10 @@ changes something important for those who use it.
 - **Overview: the things to fix higher up.** The "transactions to review" and "suggested categories" boxes come right
   after the expenses by category: on the phone before the cash, on the computer above the investments. Before, they
   were at the bottom of the page.
+- **Overview on the computer: the right column without gaps.** The cards on the right (expenses by category, things to
+  fix, coming up, invested) sit one under the other again. Since the cash card has the chart and the list of accounts,
+  the left column is taller, and the cards on the right spread over all its height with large empty spaces between
+  them.
 - **Trade Republic: capital increases recognised.** Exercising the rights of a capital increase ("Call on Intermediate
   Securities") is now a **purchase of securities**: before, it counted as an expense without a category, in the
   Overview and in the budgets, and it was missing from Investments. And when Trade Republic gives back the financial

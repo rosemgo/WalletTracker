@@ -2344,21 +2344,23 @@ ul.rows li > span {
 
 /* Sul telefono (e su uno schermo stretto) il Riepilogo è una colonna sola, in quest'ordine: la cifra con il grafico,
    le spese per categoria (che spiegano il grafico), le cose da sistemare (movimenti da verificare, categorie
-   suggerite), la liquidità, poi il resto. Nel modello la liquidità sta nel
-   contenitore della colonna di sinistra del PC (overview-main): qui il contenitore si "scioglie" (display: contents)
-   e le sue schede si mettono in fila con le altre, nell'ordine di "order". */
+   suggerite), la liquidità, poi il resto. Nel modello le schede stanno nei due contenitori delle colonne del PC
+   (overview-main a sinistra, overview-side a destra): qui i contenitori si "sciolgono" (display: contents) e le loro
+   schede si mettono in fila in una colonna sola, nell'ordine di "order". */
 @media (max-width: 1099px) {
   .overview {
     display: flex;
     flex-direction: column;
   }
 
-  .overview > .overview-main {
+  .overview > .overview-main,
+  .overview > .overview-side {
     display: contents;
   }
 
   .overview > *,
-  .overview-main > * {
+  .overview-main > *,
+  .overview-side > * {
     order: 5;
   }
 
@@ -2371,11 +2373,11 @@ ul.rows li > span {
     order: 1;
   }
 
-  .overview > .spending-card {
+  .overview-side > .spending-card {
     order: 2;
   }
 
-  .overview > .todo {
+  .overview-side > .todo {
     order: 3;
   }
 
@@ -2398,12 +2400,11 @@ ul.rows li > span {
     justify-self: start;
   }
 
-  /* La colonna di sinistra (la cifra del mese con il grafico, la liquidità) resta alta quanto il suo contenuto, anche se
-     la colonna a destra finisce più in basso. Allungare la scheda del grafico lasciava un grande spazio vuoto sopra il
-     grafico (provato e tolto, su richiesta dell'utente). Quattro righe: a destra ci sono al massimo quattro schede. */
-  .overview > .overview-main {
-    grid-row: span 4;
-  }
+  /* Due colonne, ognuna in un contenitore suo e alta quanto il suo contenuto (align-items: start). Prima le schede di
+     destra erano celle della griglia e la colonna di sinistra occupava quattro righe: quando la liquidità ha reso alta
+     la colonna di sinistra, le quattro righe si allungavano e le schede di destra restavano staccate da grandi spazi
+     vuoti (segnalato dall'utente). Allungare la scheda del grafico lasciava invece un grande spazio vuoto sopra il
+     grafico (provato e tolto, su richiesta dell'utente). */
 }
 
 /* ---- Movimenti (docs/37) ---- */

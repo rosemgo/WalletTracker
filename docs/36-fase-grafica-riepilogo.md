@@ -289,7 +289,9 @@ grafico. Sotto i 1100 pixel il Riepilogo diventa una colonna flessibile (`displa
 contenitore si "scioglie" con `display: contents` (le sue schede diventano schede della colonna, come se il
 contenitore non ci fosse) e l'ordine lo dà la proprietà `order`: 1 il grafico, 2 le spese per categoria (classe
 `spending-card`), 3 la liquidità, 4 tutte le altre. Le schede hanno solo il margine in basso, quindi in colonna lo
-spazio tra l'una e l'altra resta lo stesso (15 pixel, misurato).
+spazio tra l'una e l'altra resta lo stesso (15 pixel, misurato). Le schede della colonna di destra stanno a loro volta in un contenitore,
+`overview-side`, che sul telefono si scioglie allo stesso modo (aggiunto dopo: senza, sul PC le schede di destra erano
+celle della griglia e si distanziavano quando la colonna di sinistra diventava alta).
 
 **Le prove.** `overview-page.spec.ts`: il titolo "Spese per categoria". Nel browser, sul telefono e a 900 pixel:
 grafico, Spese per categoria, Liquidità, Investito, con lo stesso spazio; sul PC le due colonne come prima; nessuna
