@@ -112,103 +112,109 @@
       <app-liquidity-card />
     </div>
 
-    @if (topCategories().length > 0) {
-      <section class="card spending-card">
-        <div class="card-head">
-          <h2 i18n>Spese per categoria</h2>
-          <a i18n routerLink="/analisi">Tutte ›</a>
-        </div>
-        <ul class="bars">
-          @for (c of topCategories(); track c.categoryId) {
-            <li>
-              @if (c.categoryId !== null) {
-                <!-- Nel mese guardato qui, non in quello in corso. -->
-                <a
-                  class="bar-link"
-                  [routerLink]="['/analisi/categoria', c.categoryId]"
-                  [queryParams]="{ mese: o.month }"
-                >
-                  <ng-container *ngTemplateOutlet="bar; context: { $implicit: c }" />
-                </a>
-              } @else {
-                <!-- "Senza categoria": le spese del mese da sistemare, in Movimenti (come in Analisi, docs/43). -->
-                <a
-                  class="bar-link"
-                  routerLink="/movimenti"
-                  [queryParams]="uncategorizedQuery()"
-                  aria-label="Senza categoria: apri le spese del mese, per dare loro una categoria"
-                  i18n-aria-label
-                >
-                  <ng-container *ngTemplateOutlet="bar; context: { $implicit: c }" />
-                </a>
-              }
-            </li>
-          }
-        </ul>
-      </section>
-    } @else {
-      <section class="card spending-card">
-        <h2 i18n>Spese per categoria</h2>
-        <p i18n class="secondary">
-          Nessuna spesa
-          {!!isCurrent(), select, true {finora} other {in questo mese}}.
-        </p>
-      </section>
-    }
-
     <!--
-      Le cose da sistemare, subito dopo le spese per categoria: sul PC in cima alla colonna di destra, sopra gli
-      investimenti; sul telefono prima della liquidità (l'ordine è nel CSS, .overview > .todo).
+      La colonna di destra del PC: un contenitore suo, così le schede stanno una sotto l'altra alte quanto il loro
+      contenuto, qualunque sia l'altezza della colonna di sinistra.
     -->
-    @if (o.toReview > 0 || o.suggestions > 0) {
-      <!-- aria-label: il nome del link per i lettori di schermo, "7 movimenti da verificare" in una frase sola. -->
-      <div class="todo">
-        @if (o.toReview > 0) {
-          <a
-            routerLink="/movimenti"
-            [queryParams]="{ type: 'TO_REVIEW' }"
-            [attr.aria-label]="toReviewLabel()"
-          >
-            <strong>{{ o.toReview }}</strong>
-            <span i18n>{o.toReview, plural,
-              =1 {movimento da verificare}
-              other {movimenti da verificare}
-            }</span>
-          </a>
-        }
-        @if (o.suggestions > 0) {
-          <a routerLink="/movimenti" [attr.aria-label]="suggestionsLabel()">
-            <strong>{{ o.suggestions }}</strong>
-            <span i18n>{o.suggestions, plural,
-              =1 {categoria suggerita}
-              other {categorie suggerite}
-            }</span>
-          </a>
-        }
-      </div>
-    }
-    @if (o.upcoming.length > 0) {
-      <section class="card">
-        <div class="card-head">
-          <h2 i18n>In arrivo nei prossimi 7 giorni</h2>
-          <a i18n routerLink="/abbonamenti">Abbonamenti ›</a>
-        </div>
-        <ul class="rows">
-          @for (u of o.upcoming; track u.subscriptionId) {
-            <li>
-              <span>
-                {{ u.name }}
-                <span class="secondary">{{ u.date | localDate: 'weekday' | upperFirst }}</span>
-              </span>
-              <strong>{{ u.amount | money: o.currency }}</strong>
-            </li>
-          }
-        </ul>
-      </section>
-    }
+    <div class="overview-side">
+      @if (topCategories().length > 0) {
+        <section class="card spending-card">
+          <div class="card-head">
+            <h2 i18n>Spese per categoria</h2>
+            <a i18n routerLink="/analisi">Tutte ›</a>
+          </div>
+          <ul class="bars">
+            @for (c of topCategories(); track c.categoryId) {
+              <li>
+                @if (c.categoryId !== null) {
+                  <!-- Nel mese guardato qui, non in quello in corso. -->
+                  <a
+                    class="bar-link"
+                    [routerLink]="['/analisi/categoria', c.categoryId]"
+                    [queryParams]="{ mese: o.month }"
+                  >
+                    <ng-container *ngTemplateOutlet="bar; context: { $implicit: c }" />
+                  </a>
+                } @else {
+                  <!-- "Senza categoria": le spese del mese da sistemare, in Movimenti (come in Analisi, docs/43). -->
+                  <a
+                    class="bar-link"
+                    routerLink="/movimenti"
+                    [queryParams]="uncategorizedQuery()"
+                    aria-label="Senza categoria: apri le spese del mese, per dare loro una categoria"
+                    i18n-aria-label
+                  >
+                    <ng-container *ngTemplateOutlet="bar; context: { $implicit: c }" />
+                  </a>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      } @else {
+        <section class="card spending-card">
+          <h2 i18n>Spese per categoria</h2>
+          <p i18n class="secondary">
+            Nessuna spesa
+            {!!isCurrent(), select, true {finora} other {in questo mese}}.
+          </p>
+        </section>
+      }
 
-    <!-- Gli investimenti dell'anno: una scheda che porta alla pagina (docs/investimenti.md). -->
-    <app-investments-card />
+      <!--
+      Le cose da sistemare, subito dopo le spese per categoria: sul PC in cima alla colonna di destra, sopra gli
+      investimenti; sul telefono prima della liquidità (l'ordine è nel CSS, .overview-side > .todo).
+    -->
+      @if (o.toReview > 0 || o.suggestions > 0) {
+        <!-- aria-label: il nome del link per i lettori di schermo, "7 movimenti da verificare" in una frase sola. -->
+        <div class="todo">
+          @if (o.toReview > 0) {
+            <a
+              routerLink="/movimenti"
+              [queryParams]="{ type: 'TO_REVIEW' }"
+              [attr.aria-label]="toReviewLabel()"
+            >
+              <strong>{{ o.toReview }}</strong>
+              <span i18n>{o.toReview, plural,
+                =1 {movimento da verificare}
+                other {movimenti da verificare}
+              }</span>
+            </a>
+          }
+          @if (o.suggestions > 0) {
+            <a routerLink="/movimenti" [attr.aria-label]="suggestionsLabel()">
+              <strong>{{ o.suggestions }}</strong>
+              <span i18n>{o.suggestions, plural,
+                =1 {categoria suggerita}
+                other {categorie suggerite}
+              }</span>
+            </a>
+          }
+        </div>
+      }
+      @if (o.upcoming.length > 0) {
+        <section class="card">
+          <div class="card-head">
+            <h2 i18n>In arrivo nei prossimi 7 giorni</h2>
+            <a i18n routerLink="/abbonamenti">Abbonamenti ›</a>
+          </div>
+          <ul class="rows">
+            @for (u of o.upcoming; track u.subscriptionId) {
+              <li>
+                <span>
+                  {{ u.name }}
+                  <span class="secondary">{{ u.date | localDate: 'weekday' | upperFirst }}</span>
+                </span>
+                <strong>{{ u.amount | money: o.currency }}</strong>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <!-- Gli investimenti dell'anno: una scheda che porta alla pagina (docs/investimenti.md). -->
+      <app-investments-card />
+    </div>
   </div>
 } @else if (loading()) {
   <p i18n>Caricamento...</p>

@@ -421,9 +421,10 @@ scheda, corretto su segnalazione dell'utente).
 **Dove sta.** Sul PC nella colonna di sinistra, sotto la scheda del grafico. Sul telefono dopo "Spese per categoria",
 che sta subito sotto il grafico perché lo spiega (richiesta dell'utente; vedi `docs/36`, aggiunta "L'ordine sul
 telefono"). Nel modello
-(`overview-page.html`) le due schede stanno in un contenitore, `overview-main`, che nella griglia occupa le quattro righe
-della colonna di sinistra: così la liquidità sta subito sotto il grafico, e non sotto la scheda più lunga della colonna
-a destra. Non è legata al mese guardato: i saldi sono quelli di adesso, e ogni conto dice di che giorno è il suo ("al
+(`overview-page.html`) le due schede stanno in un contenitore, `overview-main`, e quelle di destra in un altro,
+`overview-side`: ogni colonna è alta quanto il suo contenuto, così la liquidità sta subito sotto il grafico e le schede
+di destra restano una sotto l'altra. (Prima `overview-main` occupava quattro righe della griglia e le schede di destra
+erano celle: con la liquidità più alta le righe si allungavano e a destra restavano grandi spazi vuoti.) Non è legata al mese guardato: i saldi sono quelli di adesso, e ogni conto dice di che giorno è il suo ("al
 6 nov"). La scheda intera porta alla pagina Conti.
 
 **Da dove arrivano i dati.** Nessuna API nuova: la stessa `GET /api/accounts` della pagina Conti, attraverso
