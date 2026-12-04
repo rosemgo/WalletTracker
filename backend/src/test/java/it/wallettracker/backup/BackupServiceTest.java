@@ -146,6 +146,41 @@ class BackupServiceTest {
     }
 
     @Test
+    void theBackendSaysWhenItSeesAFolderWithoutTheUsualMark() throws IOException {
+        writeState(30, true, "");
+        backup("wallettracker-automatico-20261031-031500.backup", Duration.ofHours(7));
+        // Prima che il container scriva il segno: nessun controllo.
+        assertThat(service.status().attention()).isFalse();
+
+        // Il container ha scritto il segno, nella cartella e in backup-stato, con il nome della cartella sul server.
+        Files.writeString(backups.resolve(".wallettracker-cartella"), "abc123\n");
+        Files.writeString(state.resolve("cartella"), "id=abc123\nnome=D:/Backup/WalletTracker\n");
+        assertThat(service.status().attention()).isFalse();
+        assertThat(service.status().lastError()).isNull();
+
+        // Il disco non era collegato quando è partito il backend: la cartella che vede è un'altra, senza segno.
+        Files.delete(backups.resolve(".wallettracker-cartella"));
+        BackupService.Status wrong = service.status();
+        assertThat(wrong.attention()).isTrue();
+        assertThat(wrong.lastError()).isEqualTo(Message.of("backup.error.wrong-folder"));
+        assertThat(TestMessages.text(wrong.lastError())).startsWith("La cartella dei backup non è quella di sempre");
+        assertThat(TestMessages.messages().text(wrong.lastError(), Locale.ENGLISH))
+                .startsWith("The backup folder is not the usual one");
+
+        // Un segno diverso è un'altra cartella anche lui.
+        Files.writeString(backups.resolve(".wallettracker-cartella"), "zzz999\n");
+        assertThat(service.status().lastError()).isEqualTo(Message.of("backup.error.wrong-folder"));
+
+        // BACKUP_DIR cambiato (--cartella-backup): la cartella nuova è voluta, il segno nuovo lo scrive il container.
+        Files.writeString(state.resolve("cartella"), "id=abc123\nnome=/mnt/vecchio-disco\n");
+        assertThat(service.status().attention()).isFalse();
+
+        // Lo stesso avviso quando se ne accorge il container (il suo codice).
+        writeState(30, true, "errore-quando=" + NOW.minusSeconds(60).getEpochSecond() + "\nerrore-codice=cartella-diversa\n");
+        assertThat(service.status().lastError()).isEqualTo(Message.of("backup.error.wrong-folder"));
+    }
+
+    @Test
     void aBackupIsRequestedOnlyOnceAndOnlyIfTheServiceCanDoIt() throws IOException {
         writeState(240, true, "");
         assertThatThrownBy(service::requestBackup).isInstanceOf(ResponseStatusException.class)

@@ -201,6 +201,9 @@ services:
       BACKUP_TIME: ${BACKUP_TIME:-03:15}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
       TZ: ${TZ:-Europe/Rome}
+      # Il nome della cartella dei backup sul server: se cambia (--cartella-backup), la cartella nuova è voluta e il
+      # controllo del "segno" ricomincia da lei (docs/48, parte F2).
+      WALLETTRACKER_BACKUP_DIR_ON_SERVER: ${BACKUP_DIR:-}
     volumes:
       # La chiave di cifratura: si legge per il backup, si riscrive al ripristino.
       - ./.data:/data

@@ -55,17 +55,26 @@ public class BackupService {
 
     static final String STATE_FILE = "stato.txt";
     static final String REQUEST_FILE = "richiesta";
+    /**
+     * Il "segno" della cartella dei backup (docs/48, parte F4): lo scrive il container nella cartella, con una copia in
+     * {@code backup-stato/cartella} insieme al nome della cartella sul server.
+     */
+    static final String MARK_FILE = ".wallettracker-cartella";
+    static final String EXPECTED_MARK_FILE = "cartella";
 
     private final Path directory;
     private final Path stateDirectory;
     private final Clock clock;
     /** La cartella dei backup come si chiama sul server (BACKUP_DIR), o null per quella di serie (docs/48, parte F). */
     private final String serverDirectory;
+    /** BACKUP_DIR così com'è nel .env ("" se manca): lo stesso nome che il container scrive accanto al segno. */
+    private final String rawServerDirectory;
 
     public BackupService(BackupProperties properties, Clock clock) {
         this.directory = Path.of(properties.directory());
         this.stateDirectory = Path.of(properties.stateDirectory());
         this.serverDirectory = onServer(properties.serverDirectory());
+        this.rawServerDirectory = properties.serverDirectory() == null ? "" : properties.serverDirectory().trim();
         this.clock = clock;
     }
 
@@ -134,10 +143,18 @@ public class BackupService {
                 || (running && !state.getOrDefault("in-corso", "").isEmpty());
         Instant errorAt = epoch(state.get("errore-quando"));
         Message error = lastError(state);
+        // La cartella che vede il backend non è quella di sempre (docs/48, parte F4): l'elenco qui sotto sarebbe
+        // quello sbagliato, quindi lo si dice, anche se il container dei backup la vede giusta.
+        boolean wrongFolder = wrongFolder();
+        if (wrongFolder) {
+            error = Message.of("backup.error.wrong-folder");
+            errorAt = errorAt != null ? errorAt : now;
+        }
 
         List<BackupFile> backups = list();
         Instant lastSuccess = backups.isEmpty() ? null : backups.getFirst().createdAt();
-        boolean errorAfterSuccess = errorAt != null && (lastSuccess == null || errorAt.isAfter(lastSuccess));
+        boolean errorAfterSuccess = wrongFolder
+                || errorAt != null && (lastSuccess == null || errorAt.isAfter(lastSuccess));
         boolean attention = !running || !automatic || lastSuccess == null
                 || Duration.between(lastSuccess, now).compareTo(TOO_OLD) > 0 || errorAfterSuccess;
         int keep = parseInt(state.get("tieni"));
@@ -163,6 +180,8 @@ public class BackupService {
             case "database-vuoto" -> Message.of("backup.error.empty-database");
             // messaggio: Backup non riuscito: dal server, guarda i log con  docker compose logs backup
             case "non-riuscito" -> Message.of("backup.error.failed");
+            // messaggio: La cartella dei backup non è quella di sempre: probabilmente il disco ... (docs/48, parte F4).
+            case "cartella-diversa" -> Message.of("backup.error.wrong-folder");
             default -> {
                 // Un container di prima delle lingue (per pochi secondi, durante un aggiornamento) scrive ancora la
                 // frase, in italiano, nella riga "errore": la si mostra così com'è.
@@ -254,10 +273,35 @@ public class BackupService {
         }
     }
 
+    /**
+     * La cartella dei backup che vede il backend non ha il segno atteso (docs/48, parte F4). Docker collega la cartella
+     * quando crea il container: se il disco (di rete o USB) non era ancora collegato, il backend vede la cartella vuota
+     * che sta sotto, sul disco del server. Falso finché il container non ha scritto il segno, e quando la cartella del
+     * .env è cambiata (allora il segno nuovo lo scrive il container, al prossimo giro).
+     */
+    boolean wrongFolder() {
+        Map<String, String> expected = readLines(stateDirectory.resolve(EXPECTED_MARK_FILE));
+        String id = blankToNull(expected.get("id"));
+        if (id == null || !rawServerDirectory.equals(expected.getOrDefault("nome", ""))) {
+            return false;
+        }
+        Path mark = directory.resolve(MARK_FILE);
+        try {
+            return !Files.isRegularFile(mark) || !id.equals(Files.readString(mark).trim());
+        } catch (IOException e) {
+            log.warn("Non riesco a leggere il segno della cartella dei backup {}", mark, e);
+            return true;
+        }
+    }
+
     /** Le righe "nome=valore" di stato.txt; vuoto se il file non c'è (il container non è mai partito). */
     private Map<String, String> readState() {
+        return readLines(stateDirectory.resolve(STATE_FILE));
+    }
+
+    /** Le righe "nome=valore" di un file scritto dal container; vuoto se il file non c'è. */
+    private static Map<String, String> readLines(Path file) {
         Map<String, String> state = new HashMap<>();
-        Path file = stateDirectory.resolve(STATE_FILE);
         if (!Files.isRegularFile(file)) {
             return state;
         }

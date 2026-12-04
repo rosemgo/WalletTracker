@@ -444,6 +444,35 @@ I file appartengono all'utente 1000 (quello dei container) con permessi 600. Se 
 serve `sudo cp`. Lo script controlla anche che la cartella sia dell'utente 1000, come fa con `.data` (lanciato con
 `sudo`, la sistema da solo).
 
+### F4. Un disco di rete (NFS, SMB) o un disco USB: il "segno" della cartella
+
+Docker collega la cartella dei backup ai container **quando li crea**, e poi non la guarda più. Se in quel momento il
+disco non è ancora collegato (all'accensione del server Docker può partire prima della rete), i container vedono la
+cartella **vuota** che sta "sotto", sul disco del server. Il risultato: la pagina Impostazioni dice "Ultimo backup:
+nessuno" e, peggio, il backup della notte finisce sul disco del server invece che sul NAS.
+
+Tre difese:
+
+1. **Il segno.** Il primo backup scrive nella cartella un file nascosto, `.wallettracker-cartella`, con un numero a
+   caso; la stessa riga, con il nome della cartella (BACKUP_DIR), resta in `.data/backup-stato/cartella`, sul disco del
+   server. Da lì in poi il container dei backup (ogni minuto, e prima di ogni backup) e il backend (a ogni apertura della
+   pagina) controllano che il segno ci sia e sia lo stesso. Se no: niente backup, e l'avviso in cima all'app con il
+   rimedio. Quando il disco torna, l'avviso sparisce da solo (per il container); il backend va ricreato.
+2. **Lo script aspetta il disco.** Su Linux con Docker Engine, se la cartella è su un disco di rete, `installa.sh`
+   controlla che Docker lo aspetti all'avvio (`RequiresMountsFor`, in
+   `/etc/systemd/system/docker.service.d/wallettracker-backup.conf`) e, se no, propone di sistemarlo (serve `sudo`). Se
+   il disco è in `/etc/fstab` ma adesso non è collegato, lo script si ferma prima di avviare. Un disco USB montato dal
+   desktop (`/media/...`) Docker non può aspettarlo: lo script avvisa di montarlo da `/etc/fstab`.
+3. **Il rimedio, se succede:** collega il disco e ricrea i due container:
+
+   ```bash
+   docker compose up -d --force-recreate backend backup
+   ```
+
+Se cambi cartella apposta (`--cartella-backup`), il nome in BACKUP_DIR cambia e il controllo ricomincia dalla cartella
+nuova. Se il segno l'hai cancellato tu, per errore: cancella anche `.data/backup-stato/cartella`, e il prossimo
+controllo ne scrive uno nuovo.
+
 ---
 
 ## Parte G: il backup automatico
