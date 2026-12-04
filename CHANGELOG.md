@@ -5,6 +5,15 @@ files have the same sections, and when a version is published (docs/50) its text
 release on GitHub. The numbers follow the MAJOR.MINOR.PATCH rule: `1.0.1` fixes, `1.1.0` adds something, `2.0.0`
 changes something important for those who use it.
 
+## 1.3.3
+
+- **Backups on a network or USB disk, checked.** If at start-up Docker started before the backup disk (a NAS with NFS
+  or SMB, a USB disk) was connected, the app saw the empty folder of the server: the Settings page said "Last backup:
+  none" and the night backup could end up on the server's disk instead of the NAS. Now the folder has a "mark": if it
+  is missing, no backup is made and the app warns at the top of the page, with the command to fix it. And on Linux,
+  when the folder is on a network disk, the installation script offers to make Docker wait for the disk at start-up
+  (one line, with the sudo password), and stops if the disk is not connected now.
+
 ## 1.3.2
 
 - **Overview on the computer: the right column without gaps.** The cards on the right (expenses by category, things to

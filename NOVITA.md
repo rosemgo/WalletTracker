@@ -5,6 +5,16 @@ descrizione della release su GitHub. La stessa cosa in inglese è in [CHANGELOG.
 stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la regola MAGGIORE.MINORE.CORREZIONE: `1.0.1` corregge,
 `1.1.0` aggiunge qualcosa, `2.0.0` cambia qualcosa di importante per chi lo usa.
 
+## 1.3.3
+
+- **I backup su un disco di rete o USB, controllati.** Se all'accensione del server Docker parte prima che il disco dei
+  backup (un NAS con NFS o SMB, un disco USB) sia collegato, l'app vedeva la cartella vuota del server: la pagina
+  Impostazioni diceva "Ultimo backup: nessuno" e il backup della notte poteva finire sul disco del server invece che sul
+  NAS. Ora la cartella ha un "segno": se manca, il backup non si fa e l'app avvisa in cima alla pagina, con il comando
+  per sistemare. E su Linux lo script di installazione, quando la cartella è su un disco di rete, propone di far
+  aspettare il disco a Docker all'avvio (una riga, con la password di sudo), e si ferma se il disco adesso non è
+  collegato.
+
 ## 1.3.2
 
 - **Riepilogo sul computer: la colonna di destra senza buchi.** Le schede di destra (spese per categoria, cose da

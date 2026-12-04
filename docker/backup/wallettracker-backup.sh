@@ -30,7 +30,8 @@
 #
 # Codici d'uscita, per lo script di installazione: 0 tutto bene; 2 errore; 3 password sbagliata (o il file non è un
 # backup, o è rovinato prima ancora di aprirlo); 4 manca la password; 5 il backup si apre ma il contenuto non torna;
-# 6 il database non ha le tabelle di WalletTracker (backup non fatto, docs/48 parte G4).
+# 6 il database non ha le tabelle di WalletTracker (backup non fatto, docs/48 parte G4); 7 la cartella dei backup non è
+# quella di sempre (il disco non era collegato quando è partito il container: backup non fatto, docs/48 parte F4).
 
 # -e: un comando che fallisce ferma lo script; -u: una variabile mai assegnata è un errore; -o pipefail: in
 # "a | b" conta anche il fallimento di "a" (senza, conterebbe solo "b").
@@ -45,6 +46,11 @@ STATO=/data/backup-stato
 # PBKDF2 con 600 000 giri (docs/48, parte D3): trasforma la password in una chiave AES. Cambiarlo renderebbe
 # illeggibili i backup già fatti.
 ITERAZIONI=600000
+# Il "segno" della cartella dei backup (docs/48, parte F4): un file con un numero a caso, scritto nella cartella la
+# prima volta. Lo stesso numero, con il nome della cartella sul server (BACKUP_DIR), resta in .data/backup-stato.
+SEGNO=.wallettracker-cartella
+SEGNO_ATTESO=/data/backup-stato/cartella
+: "${WALLETTRACKER_BACKUP_DIR_ON_SERVER:=}"
 : "${WALLETTRACKER_BACKUP_PASSWORD:=}"
 
 # La lingua dei messaggi: en per l'inglese, qualsiasi altra cosa (anche niente) per l'italiano.
@@ -76,6 +82,46 @@ percorso() {
   esac
 }
 
+# --- la cartella è quella giusta? (docs/48, parte F4) ----------------------------------------------------------
+# Docker collega la cartella dei backup al container quando lo crea, e poi non la guarda più. Se in quel momento il
+# disco di rete (NFS, SMB) o il disco USB non era ancora collegato, il container vede la cartella VUOTA che sta
+# "sotto", sul disco del server: i backup finirebbero lì, senza che nessuno se ne accorga. Per questo nella cartella
+# c'è un segno. Il primo backup lo scrive, e ne tiene una copia in .data (che è sul disco del server, sempre presente):
+# da lì in poi, se il segno manca o è un altro, la cartella non è quella di sempre e il backup non si fa.
+# Se BACKUP_DIR nel .env è cambiato (--cartella-backup) la cartella nuova è voluta: si ricomincia con lei.
+# Risponde 0 se la cartella va bene, 1 se no.
+controlla_cartella() {
+  local atteso="" nome_atteso="" visto="" riga
+  if [ -f "$SEGNO_ATTESO" ]; then
+    while IFS= read -r riga; do
+      case "$riga" in
+        id=*) atteso=${riga#id=} ;;
+        nome=*) nome_atteso=${riga#nome=} ;;
+      esac
+    done <"$SEGNO_ATTESO"
+  fi
+  [ -f "$CARTELLA/$SEGNO" ] && visto=$(tr -d ' \r\n' <"$CARTELLA/$SEGNO" 2>/dev/null || true)
+  if [ -n "$atteso" ] && [ "$nome_atteso" = "$WALLETTRACKER_BACKUP_DIR_ON_SERVER" ]; then
+    [ "$visto" = "$atteso" ]
+    return
+  fi
+  # La prima volta (o una cartella nuova, scelta apposta): se il segno c'è già (la cartella di un'installazione di
+  # prima) si tiene quello, altrimenti se ne scrive uno. Se non si riesce a scrivere, il backup fallirà comunque.
+  if [ -z "$visto" ]; then
+    visto=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+    printf '%s\n' "$visto" >"$CARTELLA/$SEGNO" 2>/dev/null || return 0
+  fi
+  mkdir -p "$(dirname "$SEGNO_ATTESO")"
+  printf 'id=%s\nnome=%s\n' "$visto" "$WALLETTRACKER_BACKUP_DIR_ON_SERVER" >"$SEGNO_ATTESO.provvisorio"
+  mv "$SEGNO_ATTESO.provvisorio" "$SEGNO_ATTESO"
+  return 0
+}
+
+cartella_sbagliata() {
+  errore 7 "La cartella dei backup non è quella di sempre: manca il suo segno ($SEGNO). Di solito vuol dire che il disco (di rete o USB) non era ancora collegato quando è partito WalletTracker. Backup non fatto. Collega il disco e, dal server,  docker compose up -d --force-recreate backend backup   (docs/48, parte F4)." \
+    "The backup folder is not the usual one: its mark ($SEGNO) is missing. It usually means the disk (network or USB) was not connected yet when WalletTracker started. Backup not made. Connect the disk and, from the server,  docker compose up -d --force-recreate backend backup"
+}
+
 # --- crea -------------------------------------------------------------------------------------------------------
 crea() {
   local tipo=${1:-manuale}
@@ -87,6 +133,7 @@ crea() {
   [ -r "$CHIAVE" ] ||
     errore 2 "Non trovo la chiave di cifratura ($CHIAVE): l'app è mai stata avviata?" \
       "I cannot find the encryption key ($CHIAVE): has the app ever been started?"
+  controlla_cartella || cartella_sbagliata
 
   # 0. Il database ha le tabelle di WalletTracker? L'ultima migrazione di Flyway c'è solo se il backend l'ha preparato.
   #    Un database appena creato, o un altro database, darebbe un backup "vuoto" (pochi kB) che non contiene i tuoi
@@ -281,6 +328,9 @@ esegui() {
     if [ "$codice" = 4 ]; then
       # frase: Manca la password dei backup: dal server, lancia lo script di installazione con -Backup (docs/48).
       ERRORE=password-mancante
+    elif [ "$codice" = 7 ]; then
+      # frase: La cartella dei backup non è quella di sempre: il disco non era collegato quando è partita l'app ...
+      ERRORE=cartella-diversa
     elif [ "$codice" = 6 ]; then
       # frase: Backup non fatto: il database non ha ancora i dati di WalletTracker. I backup di prima restano tutti (docs/48, parte G4).
       ERRORE=database-vuoto
@@ -291,6 +341,23 @@ esegui() {
   fi
   scrivi_stato
   return "$codice"
+}
+
+# Il controllo della cartella nel ciclo: solo quando la password c'è (senza, il segno non serve ancora).
+controlla_cartella_ora() {
+  [ ${#WALLETTRACKER_BACKUP_PASSWORD} -ge 12 ] || return 0
+  if controlla_cartella; then
+    if [ "$ERRORE" = cartella-diversa ]; then
+      ERRORE=""
+      ERRORE_QUANDO=""
+      log "La cartella dei backup è di nuovo quella di sempre." "The backup folder is the usual one again."
+    fi
+  elif [ "$ERRORE" != cartella-diversa ]; then
+    ERRORE=cartella-diversa
+    ERRORE_QUANDO=$(date +%s)
+    log "ATTENZIONE: la cartella dei backup non è quella di sempre (manca il segno $SEGNO): il disco non era collegato quando è partito il container? Niente backup finché non torna (docs/48, parte F4)." \
+      "WARNING: the backup folder is not the usual one (the mark $SEGNO is missing): was the disk not connected when the container started? No backups until it is back."
+  fi
 }
 
 automatico() {
@@ -305,6 +372,7 @@ automatico() {
   mkdir -p "$STATO"
   # Una richiesta rimasta da prima (il container era spento) non vale più: chi l'ha fatta non sta più aspettando.
   rm -f "$STATO/richiesta"
+  controlla_cartella_ora
   scrivi_stato
   log "Backup automatico: uno al giorno, dalle $ORA; tengo gli ultimi ${BACKUP_KEEP:-14} (cartella del .env: BACKUP_DIR)." \
     "Automatic backup: one a day, from $ORA; I keep the last ${BACKUP_KEEP:-14} (folder of the .env: BACKUP_DIR)."
@@ -335,8 +403,10 @@ automatico() {
         fi
       fi
     fi
-    # Lo stato almeno ogni minuto: "aggiornato" dice alla dashboard che il servizio è acceso.
+    # Lo stato almeno ogni minuto: "aggiornato" dice alla dashboard che il servizio è acceso. E ogni volta anche la
+    # cartella: l'avviso arriva subito, non alle 03:15 della notte dopo; e sparisce quando il disco torna.
     if [ $(($(date +%s) - ULTIMO_STATO)) -ge 60 ]; then
+      controlla_cartella_ora
       scrivi_stato
     fi
     # "sleep &" e "wait": durante l'attesa il segnale TERM arriva subito (con un sleep normale aspetterebbe la fine).

@@ -414,6 +414,78 @@ cartella_per_i_container() {
 cartella_per_i_container .data
 cartella_per_i_container "$cartella_backup"
 
+# La cartella dei backup su un disco di rete (NFS, SMB) o su un altro disco montato (docs/48, parte F4). Docker collega
+# la cartella ai container quando li crea: se all'accensione del server Docker parte PRIMA che il disco sia montato,
+# i container vedono la cartella vuota che sta "sotto", sul disco del server, e i backup finiscono lì. Il rimedio è
+# dire a Docker di aspettare il disco (RequiresMountsFor). Solo su Linux con Docker Engine (il servizio "docker"):
+# Docker Desktop, su Windows, Mac e Linux, parte quando entri, con i dischi già collegati.
+disco_della_cartella_backup() {
+  [ "$(uname -s)" = Linux ] || return 0
+  command -v findmnt >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1 || return 0
+  systemctl cat docker >/dev/null 2>&1 || return 0
+  local cartella monta tipo voce attesi
+  cartella=$(cd "$1" && pwd)
+
+  # 1. Un disco di rete del file /etc/fstab che dovrebbe contenere la cartella, ma adesso non è montato: i backup
+  #    andrebbero sul disco del server. Meglio fermarsi subito.
+  while IFS= read -r voce; do
+    [ -n "$voce" ] || continue
+    case "$cartella/" in
+      "$voce"/*)
+        mountpoint -q "$voce" ||
+          errore "La cartella dei backup ($cartella) è sul disco di rete $voce, che adesso non è collegato: i backup finirebbero sul disco di questo computer. Collegalo (per esempio  sudo mount $voce ) e rilancia lo script (docs/48, parte F4)." \
+            "The backup folder ($cartella) is on the network disk $voce, which is not connected now: the backups would end up on this computer's disk. Connect it (for example  sudo mount $voce ) and run the script again."
+        ;;
+    esac
+  done < <(findmnt -s -n -o TARGET -t nfs,nfs4,cifs,smb3,smbfs 2>/dev/null)
+
+  # 2. Il disco su cui è adesso. Sul disco del sistema ("/") non serve niente.
+  monta=$(findmnt -n -o TARGET -T "$cartella" 2>/dev/null | head -n 1)
+  tipo=$(findmnt -n -o FSTYPE -T "$cartella" 2>/dev/null | head -n 1)
+  [ -n "$monta" ] && [ "$monta" != / ] || return 0
+  case "$monta" in
+    /media/* | /run/media/*)
+      # Un disco USB montato dal desktop quando entri: Docker non può aspettarlo. Va montato da /etc/fstab.
+      dici "ATTENZIONE: la cartella dei backup è sul disco $monta, che il desktop collega solo quando entri. All'accensione Docker parte prima, e i backup finirebbero sul disco di questo computer: monta il disco da /etc/fstab (docs/48, parte F4)." \
+        "WARNING: the backup folder is on the disk $monta, which the desktop connects only when you sign in. At start-up Docker starts first, and the backups would end up on this computer's disk: mount the disk from /etc/fstab."
+      return 0
+      ;;
+  esac
+  case "$tipo" in
+    nfs | nfs4 | cifs | smb3 | smbfs | autofs | fuse.sshfs | glusterfs | ceph | davfs | 9p) ;;
+    *) return 0 ;; # un altro disco locale: lo monta Linux prima di Docker
+  esac
+
+  # 3. Docker aspetta già quel disco?
+  attesi=" $(systemctl show docker -p RequiresMountsFor --value 2>/dev/null) "
+  case "$attesi" in *" $monta "*) return 0 ;; esac
+  dici "La cartella dei backup è sul disco di rete $monta. All'accensione del server Docker potrebbe partire prima che il disco" \
+    "The backup folder is on the network disk $monta. When the server is turned on Docker could start before the disk is"
+  dici "sia collegato, e allora i backup finirebbero sul disco di questo computer. Si sistema dicendo a Docker di aspettarlo." \
+    "connected, and then the backups would end up on this computer's disk. It is fixed by telling Docker to wait for it."
+  local file=/etc/systemd/system/docker.service.d/wallettracker-backup.conf risposta=n
+  if [ -t 0 ]; then
+    read -r -p "$(t "Lo sistemo io? Serve la password di sudo. [S/n] " "Shall I fix it? The sudo password is needed. [Y/n] ")" risposta || risposta=n
+    risposta=${risposta:-s}
+  fi
+  case "$risposta" in
+    [sSyY]*)
+      if sudo mkdir -p "$(dirname "$file")" &&
+        printf '[Unit]\nRequiresMountsFor=%s\nAfter=remote-fs.target\n' "$monta" | sudo tee "$file" >/dev/null &&
+        sudo systemctl daemon-reload; then
+        dici "Fatto: da ora Docker parte solo dopo che $monta è collegato ($file)." \
+          "Done: from now on Docker starts only after $monta is connected ($file)."
+        return 0
+      fi
+      ;;
+  esac
+  dici "Per farlo a mano:" "To do it by hand:"
+  echo "  sudo mkdir -p $(dirname "$file")"
+  echo "  printf '[Unit]\\nRequiresMountsFor=$monta\\nAfter=remote-fs.target\\n' | sudo tee $file"
+  echo "  sudo systemctl daemon-reload"
+}
+disco_della_cartella_backup "$cartella_backup"
+
 # --- 4. Cambiare la password del database (solo con --cambia-password-db) --------------------------------
 if [ "$CAMBIA_PASSWORD" = true ]; then
   passo "Cambio della password del database" "Changing the database password"
