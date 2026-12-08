@@ -67,6 +67,38 @@ class BalanceHistoryReconstructTest {
     }
 
     @Test
+    void aGapBetweenTwoTrueBalancesWhoseAccountsAddUpIsTrue() {
+        // La banca non ha dato il saldo il 14 e il 15 (il computer spento, o una lettura rifiutata). Il 13 erano 1.000 €,
+        // oggi 1.150 €, e in mezzo i movimenti fanno esattamente +150: i due giorni del buco sono certi.
+        List<Point> points = BalanceHistoryService.reconstruct(day(13), TODAY, Map.of(1L, now("1150")),
+                Map.of(1L, Map.of(day(13), eur("1000"))),
+                Map.of(1L, Map.of(day(14), eur("-50"), day(15), eur("200"))));
+
+        assertThat(points).extracting(p -> p.amount().intValue()).containsExactly(1000, 950, 1150, 1150);
+        assertThat(points).extracting(Point::estimated).containsExactly(false, false, false, false);
+    }
+
+    @Test
+    void aGapWhoseAccountsDoNotAddUpStaysEstimated() {
+        // Come sopra, ma oggi la banca dice 1.200 €: manca un movimento di 50 € nell'app. Il buco resta una stima
+        // (all'indietro da oggi), e il tratteggio dice dove cercare.
+        List<Point> points = BalanceHistoryService.reconstruct(day(13), TODAY, Map.of(1L, now("1200")),
+                Map.of(1L, Map.of(day(13), eur("1000"))),
+                Map.of(1L, Map.of(day(14), eur("-50"), day(15), eur("200"))));
+
+        assertThat(points).extracting(p -> p.amount().intValue()).containsExactly(1000, 1000, 1200, 1200);
+        assertThat(points).extracting(Point::estimated).containsExactly(false, true, true, false);
+    }
+
+    @Test
+    void theDaysAfterTheLastTrueBalanceStayEstimatedEvenWithoutMovements() {
+        // Dopo l'ultimo valore vero non c'è un secondo valore con cui confrontare: resta una stima.
+        List<Point> points = BalanceHistoryService.reconstruct(day(14), TODAY,
+                Map.of(1L, new BalanceHistoryService.Anchor(day(14), eur("900"))), Map.of(), Map.of());
+        assertThat(points).extracting(Point::estimated).containsExactly(false, true, true);
+    }
+
+    @Test
     void afterTheLastTrueBalanceTheDaysGoForwardWithTheMovements() {
         // La banca ha dato il saldo il 14 (900 €); il 15 e oggi sono arrivati dei movimenti, il saldo non ancora.
         List<Point> points = BalanceHistoryService.reconstruct(day(13), TODAY,

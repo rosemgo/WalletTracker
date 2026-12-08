@@ -5,6 +5,18 @@ descrizione della release su GitHub. La stessa cosa in inglese è in [CHANGELOG.
 stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la regola MAGGIORE.MINORE.CORREZIONE: `1.0.1` corregge,
 `1.1.0` aggiunge qualcosa, `2.0.0` cambia qualcosa di importante per chi lo usa.
 
+## 1.3.4
+
+- **Il grafico della liquidità, pieno anche nei giorni in cui la banca non ha dato il saldo.** Con l'app sempre accesa
+  alcuni giorni restavano tratteggiati ("stima"). Due motivi, tutti e due corretti:
+  - il saldo della banca si leggeva "al massimo una volta in 20 ore", e con gli aggiornamenti ogni 6 ore la lettura
+    cadeva ogni 26 ore, due ore più tardi ogni giorno: circa ogni 12 giorni un conto restava un giorno intero senza
+    saldo. Ora si legge una volta per giorno di calendario, al primo aggiornamento dopo mezzanotte. Le letture restano
+    una al giorno per conto;
+  - un giorno senza saldo tra due saldi veri della banca ora si disegna pieno se i conti tornano: il saldo di prima più i
+    movimenti di quei giorni dà esattamente il saldo dopo. Se non tornano (manca un movimento), resta tratteggiato, e
+    il tratteggio dice dove cercare.
+
 ## 1.3.3
 
 - **I backup su un disco di rete o USB, controllati.** Se all'accensione del server Docker parte prima che il disco dei

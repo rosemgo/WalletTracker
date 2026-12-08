@@ -32,8 +32,8 @@ public record CurrentBalance(BigDecimal amount, LocalDate date, BalanceSource so
      * ({@code after}); il giorno diventa l'ultimo movimento ({@code lastMovement}), se è più recente. Null se il conto
      * non ha un saldo.
      *
-     * <p>Anche per la banca (docs/saldi.md, parte M): in background la banca si rilegge al massimo ogni 20 ore, i
-     * movimenti ogni 6. Una cedola arrivata dopo l'ultima lettura non è nel saldo della banca, e senza aggiungerla la
+     * <p>Anche per la banca (docs/saldi.md, parte M): in background la banca si rilegge una volta al giorno, i
+     * movimenti ogni 6 ore. Una cedola arrivata dopo l'ultima lettura non è nel saldo della banca, e senza aggiungerla la
      * pagina Conti mostrerebbe un saldo vecchio fino alla lettura successiva. Quando la banca ridà il saldo, si riparte da
      * quello.
      */

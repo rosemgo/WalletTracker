@@ -84,7 +84,7 @@ public class BalanceHistoryService {
 
     /**
      * Il giorno a cui un saldo è vero. Quello della banca è vero al giorno che dice lei ({@code bankDate}): in background
-     * la banca si rilegge al massimo ogni 20 ore (docs/saldi.md, parte B), e il saldo letto ieri non contiene i movimenti
+     * la banca si rilegge una volta al giorno (docs/saldi.md, parte B), e il saldo letto ieri non contiene i movimenti
      * di oggi. Quello scritto a mano segue già ogni movimento importato (parte C): è vero oggi. Mai dopo oggi.
      */
     static LocalDate trueOn(BalanceSource source, LocalDate bankDate, LocalDate today) {
@@ -213,6 +213,11 @@ public class BalanceHistoryService {
      *   <li>dopo l'ultimo valore vero (un saldo della banca di ieri, oggi), in avanti: l'ultimo valore vero più i
      *       movimenti arrivati dopo.</li>
      * </ul>
+     * Un buco tra due valori veri non è una stima se i conti tornano: se il primo valore vero più i movimenti dei giorni
+     * dopo dà esattamente il secondo, ogni giorno nel mezzo è certo (il primo più i movimenti fino a lui, o il secondo
+     * meno quelli dopo: lo stesso numero). È il confronto del controllo dei saldi (docs/saldi.md, parte N). Succede
+     * quando la banca non ha dato il saldo un giorno: il computer spento, una lettura rifiutata (429). Se non tornano
+     * (manca un movimento), i giorni del buco restano stimati, e il tratteggio dice dove cercare.
      * Per un saldo scritto a mano ({@code trustedFrom}) il calcolo è lo stesso, ma i giorni dal suo giorno di partenza in
      * poi non sono stime: sono il saldo scritto più i movimenti, come il saldo del conto. Si ricalcolano a ogni
      * richiesta, quindi un file caricato dopo corregge anche i giorni passati.
@@ -267,6 +272,7 @@ public class BalanceHistoryService {
                     guessed[k] = true;
                 }
             }
+            confirmGaps(start, values, guessed, moved);
             LocalDate trustedFrom = anchor.trustedFrom();
             for (int k = 0; k < days; k++) {
                 totals[k] = totals[k].add(values[k]);
@@ -279,5 +285,29 @@ public class BalanceHistoryService {
             points.add(new Point(start.plusDays(i), totals[i], estimated[i]));
         }
         return Collections.unmodifiableList(points);
+    }
+
+    /**
+     * I buchi tra due valori veri di un conto (vedi {@link #reconstruct}) i cui conti tornano: il primo valore vero più i
+     * movimenti dei giorni dopo, fino al secondo compreso, dà esattamente il secondo. I loro giorni non sono più stimati.
+     */
+    private static void confirmGaps(LocalDate start, BigDecimal[] values, boolean[] guessed,
+            Map<LocalDate, BigDecimal> moved) {
+        int previous = -1; // l'ultimo giorno vero incontrato
+        for (int k = 0; k < values.length; k++) {
+            if (guessed[k]) {
+                continue;
+            }
+            if (previous >= 0 && k - previous > 1) {
+                BigDecimal value = values[previous];
+                for (int d = previous + 1; d <= k; d++) {
+                    value = value.add(moved.getOrDefault(start.plusDays(d), BigDecimal.ZERO));
+                }
+                if (value.compareTo(values[k]) == 0) {
+                    Arrays.fill(guessed, previous + 1, k, false);
+                }
+            }
+            previous = k;
+        }
     }
 }
