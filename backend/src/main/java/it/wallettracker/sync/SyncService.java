@@ -1,7 +1,6 @@
 package it.wallettracker.sync;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -56,12 +55,6 @@ public class SyncService {
      * Quali livelli mostrare si decide in application.yml ({@code logging.level}), senza toccare il codice.
      */
     private static final Logger log = LoggerFactory.getLogger(SyncService.class);
-
-    /**
-     * In background il saldo si legge al massimo una volta in questo intervallo (docs/saldi.md, parte B): ogni lettura
-     * senza l'utente presente conta nel limite di circa 4 al giorno per conto, e i movimenti vengono prima.
-     */
-    static final Duration BACKGROUND_BALANCE_INTERVAL = Duration.ofHours(20);
 
     private final ConnectionService connectionService;
     private final AccountRepository accountRepository;
@@ -246,8 +239,8 @@ public class SyncService {
      * risponde senza un saldo utilizzabile, un suo saldo vecchio si toglie (meglio niente che un numero vecchio
      * presentato come attuale); uno scritto dall'utente resta. Un saldo della banca sostituisce quello scritto a mano.
      *
-     * <p>Con l'utente presente ({@code psu}) si legge sempre; in background al massimo una volta in
-     * {@link #BACKGROUND_BALANCE_INTERVAL}.
+     * <p>Con l'utente presente ({@code psu}) si legge sempre; in background una volta per giorno di calendario, al primo
+     * aggiornamento del giorno ({@link #readToday}).
      */
     void refreshBalance(Account account, PsuHeaders psu, Instant now) {
         LocalDate today = LocalDate.ofInstant(now, ZoneId.systemDefault());
@@ -257,10 +250,9 @@ public class SyncService {
         }
         Instant last = account.getBalanceSource() == BalanceSource.BANK ? account.getBalanceUpdatedAt() : null;
         // Un saldo della banca salvato prima della V46 non dice se comprendeva i movimenti in attesa (docs/saldi.md,
-        // parte P): si rilegge al primo giro, subito dopo i movimenti, senza aspettare le 20 ore. Una volta sola: dopo ha
-        // il suo tipo. Non si forza un giro in più, che consumerebbe letture dei movimenti.
-        if (psu == null && last != null && last.isAfter(now.minus(BACKGROUND_BALANCE_INTERVAL))
-                && account.isPendingKnown()) {
+        // parte P): si rilegge al primo giro, subito dopo i movimenti, anche se è già stato letto oggi. Una volta sola:
+        // dopo ha il suo tipo. Non si forza un giro in più, che consumerebbe letture dei movimenti.
+        if (psu == null && readToday(last, today) && account.isPendingKnown()) {
             return;
         }
         if (psu == null && account.getBalanceSource() == BalanceSource.MANUAL) {
@@ -321,6 +313,19 @@ public class SyncService {
         } catch (RuntimeException e) {
             log.warn("{}: plafond non letto: {}", account.getName(), e.getMessage());
         }
+    }
+
+    /**
+     * Il saldo della banca è già stato letto oggi: in background non si rilegge (docs/saldi.md, parte B, regola 3). Ogni
+     * lettura senza l'utente presente conta nel limite di circa 4 al giorno per conto, e i movimenti vengono prima: una
+     * al giorno basta per lo storico della liquidità (parte L), che ha bisogno di un saldo vero per ogni giorno.
+     *
+     * <p>Per giorno di calendario, non per ore: con "al massimo una volta in 20 ore" e i giri ogni 6 ore (più l'attesa
+     * del controllo ogni 30 minuti) la lettura cadeva ogni 26 ore, due ore più tardi ogni giorno, e circa ogni 12 giorni
+     * un giorno restava senza saldo, e nel grafico tratteggiato. Ora la legge il primo giro dopo mezzanotte.
+     */
+    static boolean readToday(Instant last, LocalDate today) {
+        return last != null && !LocalDate.ofInstant(last, ZoneId.systemDefault()).isBefore(today);
     }
 
     /** True se il conto non è mai stato aggiornato o se l'ultimo tentativo è più vecchio dell'intervallo. */

@@ -5,6 +5,17 @@ files have the same sections, and when a version is published (docs/50) its text
 release on GitHub. The numbers follow the MAJOR.MINOR.PATCH rule: `1.0.1` fixes, `1.1.0` adds something, `2.0.0`
 changes something important for those who use it.
 
+## 1.3.4
+
+- **The cash chart, solid also on the days when the bank gave no balance.** With the app always on some days stayed
+  dashed ("estimate"). Two reasons, both fixed:
+  - the bank balance was read "at most once in 20 hours", and with the updates every 6 hours the reading fell every 26
+    hours, two hours later every day: about every 12 days an account went a whole day without a balance. Now it is read
+    once per calendar day, at the first update after midnight. The readings stay one a day per account;
+  - a day without a balance between two real balances of the bank is now drawn solid if the numbers add up: the balance
+    before plus the transactions of those days gives exactly the balance after. If they do not (a transaction is
+    missing), it stays dashed, and the dashes tell where to look.
+
 ## 1.3.3
 
 - **Backups on a network or USB disk, checked.** If at start-up Docker started before the backup disk (a NAS with NFS

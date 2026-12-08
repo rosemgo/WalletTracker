@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -221,8 +222,31 @@ class SyncServiceTest {
     }
 
     @Test
+    void inBackgroundTheBalanceIsReadOncePerCalendarDayNotEvery20Hours() {
+        // docs/saldi.md, parte B, regola 3: letto ieri sera alle 23:30, il primo giro di oggi (alle 5) lo rilegge, anche se
+        // sono passate solo 5 ore e mezza. Con le 20 ore la lettura slittava di due ore al giorno, e ogni tanto un giorno
+        // restava senza saldo (e nel grafico della liquidità, tratteggiato).
+        Account account = account(validConnection(), "uid-a");
+        ZoneId zone = ZoneId.systemDefault();
+        Instant lastNight = LocalDate.of(2026, 12, 6).atTime(23, 30).atZone(zone).toInstant();
+        Instant thisMorning = LocalDate.of(2026, 12, 7).atTime(5, 0).atZone(zone).toInstant();
+        accountRepository.recordBalance(account.getId(), new BigDecimal("100.00"), null, LocalDate.of(2026, 12, 6),
+                BalanceSource.BANK, lastNight, "CLBD", null);
+        when(client.getBalances(eq("uid-a"), any())).thenReturn(List.of(
+                new Balance("Contabile", new Amount(new BigDecimal("120.00"), "EUR"), "CLBD", LocalDate.of(2026, 12, 6))));
+
+        syncService.refreshBalance(reload(account), null, thisMorning);
+        verify(client, times(1)).getBalances(eq("uid-a"), any());
+        assertThat(reload(account).getBalance()).isEqualByComparingTo("120.00");
+
+        // Un altro giro più tardi, lo stesso giorno: già letto oggi, non si rilegge.
+        syncService.refreshBalance(reload(account), null, thisMorning.plus(6, ChronoUnit.HOURS));
+        verify(client, times(1)).getBalances(eq("uid-a"), any());
+    }
+
+    @Test
     void aBalanceSavedBeforeV46IsReadAgainAtTheFirstRoundOnceThenItHasItsType() {
-        // docs/saldi.md, parte P: letto un'ora fa, ma senza tipo. Non si aspettano le 20 ore.
+        // docs/saldi.md, parte P: letto un'ora fa, ma senza tipo. Si rilegge subito, anche se è già stato letto oggi.
         Account account = account(validConnection(), "uid-a");
         accountRepository.recordBalance(account.getId(), new BigDecimal("44.80"), LocalDate.of(2026, 11, 18),
                 BalanceSource.BANK, Instant.now().minus(1, ChronoUnit.HOURS));
@@ -239,7 +263,7 @@ class SyncServiceTest {
 
         assertThat(reloaded.getBalanceLastEntry()).isNull(); // questa banca non lo dà
 
-        // Il giro dopo: ora ha il tipo, e vale di nuovo la regola delle 20 ore.
+        // Il giro dopo: ora ha il tipo, e vale di nuovo la regola di una lettura al giorno.
         accountRepository.recordSync(account.getId(), Instant.now().minus(properties.interval()).minusSeconds(60),
                 null);
         syncService.syncAllInBackground();

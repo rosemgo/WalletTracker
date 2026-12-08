@@ -89,9 +89,16 @@ Tre regole:
    resta, e la sincronizzazione è **riuscita** lo stesso: i movimenti sono già salvati.
 2. **Se la banca risponde senza un saldo utilizzabile**, il saldo si toglie: meglio niente che un numero vecchio
    mostrato come attuale.
-3. **In background al massimo una volta in 20 ore** (`BACKGROUND_BALANCE_INTERVAL`). Ogni lettura senza l'utente
-   presente conta nel limite PSD2 di circa 4 al giorno per conto (`docs/08`), e i movimenti vengono prima. Con
-   "Aggiorna ora" l'utente è presente (gli header PSU), e il saldo si legge sempre.
+3. **In background una volta per giorno di calendario** (`SyncService.readToday`): al primo aggiornamento dopo
+   mezzanotte. Ogni lettura senza l'utente presente conta nel limite PSD2 di circa 4 al giorno per conto (`docs/08`), e
+   i movimenti vengono prima. Con "Aggiorna ora" l'utente è presente (gli header PSU), e il saldo si legge sempre.
+
+   Prima era "al massimo una volta in 20 ore". Con i giri ogni 6 ore, che partono dalla fine del precedente e si
+   controllano ogni 30 minuti (in pratica ogni 6 ore e mezza), tre giri fanno 19 ore e mezza: il saldo si leggeva al
+   quarto, ogni 26 ore, due ore più tardi ogni giorno. Circa ogni 12 giorni la lettura saltava la mezzanotte e un giorno
+   restava senza saldo, quindi senza fotografia e tratteggiato nel grafico della liquidità (parte L), anche con l'app
+   sempre accesa. Ogni conto ha il suo orario, quindi i buchi cadevano in giorni diversi, e nel grafico di tutti i conti
+   si sommavano. Le letture restano una al giorno per conto.
 
 Il salvataggio usa `AccountRepository.recordBalance`, una `UPDATE` che tocca solo le colonne del saldo, in una
 transazione sua: lo stesso motivo di `recordSync` (`syncAccount` non è `@Transactional`, vedi il suo commento).
@@ -209,7 +216,8 @@ Backend:
 - `BankBalanceTest` (puri): il contabile vince sul disponibile; tra i contabili il più recente, e a parità di giorno
   quello in giornata; senza contabili il previsto, poi il disponibile, poi qualsiasi; un'altra valuta o niente di
   utilizzabile non dà saldo;
-- `SyncServiceTest`: dopo i movimenti il saldo della banca si salva; in background non si rilegge prima di 20 ore,
+- `SyncServiceTest`: dopo i movimenti il saldo della banca si salva; in background si rilegge una volta al giorno (letto
+  ieri alle 23:30, il primo giro di oggi lo rilegge; un secondo giro lo stesso giorno no),
   con "Aggiorna ora" sì; un errore sul saldo non fa fallire la sincronizzazione e lascia il saldo di prima; una banca
   che non dà saldo lo toglie;
 - `AccountBalanceTest`: il saldo scritto parte dall'ultimo movimento; dopo, un movimento dello stesso giorno e uno
@@ -464,7 +472,7 @@ Invece si ricalcola a ogni richiesta con gli stessi movimenti: dal giorno del sa
 scritto più i movimenti fino a quel giorno, esatto quanto il saldo del conto, e **non è una stima** (`Anchor.trustedFrom`);
 prima di quel giorno sì. Un file caricato dopo corregge da solo anche i giorni passati.
 
-Perché non semplicemente "oggi": in background la banca si rilegge al massimo ogni 20 ore (parte B, regola 3), mentre i
+Perché non semplicemente "oggi": in background la banca si rilegge una volta al giorno (parte B, regola 3), mentre i
 movimenti arrivano ogni 6. Il saldo letto ieri sera non contiene i movimenti di oggi: salvato come "saldo di oggi"
 sarebbe stato un valore vero sbagliato. Salvato sotto ieri è esatto, e oggi si stima (vedi sotto). Ogni ora e non
 una volta al giorno perché il computer può essere spento: basta che l'app sia accesa un momento perché il giorno abbia
@@ -484,8 +492,17 @@ si stima con i movimenti contabilizzati:
 
 Esempio: oggi 1.000 €, ieri lo stipendio (+1.500), l'altro ieri una spesa (−200). Ieri sera: 1.000 €; l'altro ieri sera
 1.000 − 1.500 = −500 €; il giorno prima −500 + 200 = −300 €. Un giorno è **stimato** se almeno un conto, quel giorno, non
-ha un valore vero. La stima resta per i giorni prima di questa funzione, per quelli con l'app spenta tutto il giorno, e
-per i giorni dopo l'ultimo saldo letto dalla banca. Il calcolo è una funzione senza database (`reconstruct`), provata da
+ha un valore vero. La stima resta per i giorni prima di questa funzione e per i giorni dopo l'ultimo saldo letto dalla
+banca.
+
+**Un buco tra due valori veri, se i conti tornano, non è una stima** (`confirmGaps`). Se un giorno la banca non ha dato il
+saldo (l'app spenta, una lettura rifiutata, un riavvio), il giorno resta tra due valori veri. Se il primo più i movimenti
+dei giorni dopo dà esattamente il secondo, ogni giorno nel mezzo è certo: si arriva allo stesso numero partendo da tutte e
+due le parti. È lo stesso confronto del controllo dei saldi (parte N), quindi non è "dai soli movimenti" (parte A): due
+saldi veri lo confermano. Se non torna (manca un movimento nell'app), il buco resta tratteggiato, e il tratteggio dice
+dove cercare. Esempio: il 13 la banca dice 1.000 €, il 16 1.150 €; in mezzo −50 € il 14 e +200 € il 15. 1.000 − 50 + 200
+fa 1.150: il 14 (950 €) e il 15 (1.150 €) sono veri. Se il 16 la banca avesse detto 1.200 €, mancherebbero 50 €, e il 14
+e il 15 resterebbero stimati. Il calcolo è una funzione senza database (`reconstruct`), provata da
 `BalanceHistoryReconstructTest`; `BalanceHistoryServiceTest` prova fotografie, conti contati ed endpoint.
 
 **Le valute.** Una alla volta, senza conversioni (parte K): un grafico con 11.000 € e 700 $ sulla stessa scala avrebbe
@@ -679,7 +696,7 @@ ripristinato, e anche un saldo scritto a mano prima della V46 su un conto colleg
 | saldo mostrato (`CurrentBalance`) | non aggiunge i movimenti in attesa | aggiungerli potrebbe contarli due volte; è il comportamento di prima della V44 |
 | controllo dei saldi (`compare`) | non confronta | il confronto potrebbe segnalare una differenza che non c'è |
 | fotografie (`recordToday`) | non fotografa | la fotografia resterebbe nello storico con un valore sbagliato |
-| sincronizzazione (`refreshBalance`) | rilegge il saldo della banca al primo giro, senza aspettare le 20 ore | dopo ha il suo tipo, una volta sola |
+| sincronizzazione (`refreshBalance`) | rilegge il saldo della banca al primo giro, anche se è già stato letto oggi | dopo ha il suo tipo, una volta sola |
 
 La rilettura avviene **dentro un giro normale, subito dopo i movimenti**: i movimenti in attesa salvati devono essere
 quelli di quel momento, perché il saldo previsto li comprende. Non si forza un giro in più: consumerebbe letture dei
@@ -726,7 +743,7 @@ quello servirebbe un saldo nuovo da confrontare, e con il saldo nuovo si riparte
 
 **Che cosa resta.** Una differenza vera che per caso è uguale a un movimento arrivato in ritardo non dà l'avviso: è
 raro, e la differenza si ripresenterebbe al controllo dopo. Senza l'ultimo movimento compreso, il saldo mostrato conta due
-volte un movimento così fino alla lettura successiva del saldo (al massimo 20 ore, o subito con "Aggiorna ora").
+volte un movimento così fino alla lettura successiva del saldo (il giorno dopo, o subito con "Aggiorna ora").
 
 **Le prove.** `BankBalanceTest.theChosenBalanceKeepsTheLastMovementInIt`, `SyncServiceTest.theLastMovementInTheBalanceIsSavedWithIt`,
 `AccountBalanceTest.theLastMovementInTheBankBalanceIsNotAddedAgainWhenItArrivesLate`,
