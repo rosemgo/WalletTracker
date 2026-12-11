@@ -257,10 +257,6 @@
       "it": "Aggiornati {$updated} conti",
       "en": "{$updated} accounts updated"
     },
-    "3440289434210651441": {
-      "it": "L'aggiornamento non è riuscito: il backend è avviato?",
-      "en": "The update failed: is the backend running?"
-    },
     "1237400645572297431": {
       "it": "Impossibile caricare i conti: il backend è avviato?",
       "en": "Cannot load the accounts: is the backend running?"
@@ -344,6 +340,26 @@
     "2726410965944387043": {
       "it": "nessun movimento nuovo",
       "en": "no new transactions"
+    },
+    "4730080451457599093": {
+      "it": "L'aggiornamento non è riuscito.",
+      "en": "The update failed."
+    },
+    "3405736168201487035": {
+      "it": "Una banca sta impiegando troppo a rispondere. L'aggiornamento continua sul server: tra qualche minuto ricarica la pagina, e accanto a ogni conto vedrai com'è andata.",
+      "en": "A bank is taking too long to answer. The update goes on on the server: in a few minutes reload the page, and next to each account you will see how it went."
+    },
+    "1459341341599137099": {
+      "it": "Il backend non risponde: dal server, controlla con  docker compose ps",
+      "en": "The backend does not answer: from the server, check with  docker compose ps"
+    },
+    "21381123190221365": {
+      "it": "Non riesco a raggiungere WalletTracker: controlla la connessione a internet (o Tailscale).",
+      "en": "I cannot reach WalletTracker: check the internet connection (or Tailscale)."
+    },
+    "2228601553080656022": {
+      "it": "L'aggiornamento non è riuscito (codice {$status}).",
+      "en": "The update failed (code {$status})."
     },
     "8391540413883824471": {
       "it": " Apri l'app della banca e cerca l'ultimo movimento che c'è qui: {$START_TAG_STRONG}{$INTERPOLATION} · {$INTERPOLATION_1} · {$INTERPOLATION_2}{$CLOSE_TAG_STRONG}. Scrivi il saldo che la banca mostra {$START_TAG_STRONG}dopo{$CLOSE_TAG_STRONG} quel movimento. ",
@@ -3181,14 +3197,6 @@
       "it": "{VAR_SELECT, select, true {finora} other {in questo mese}}",
       "en": "{VAR_SELECT, select, true {so far} other {in this month}}"
     },
-    "3812229193648826011": {
-      "it": "In arrivo nei prossimi 7 giorni",
-      "en": "Coming up in the next 7 days"
-    },
-    "5889931838047162592": {
-      "it": "Abbonamenti ›",
-      "en": "Subscriptions ›"
-    },
     "1765328346184065439": {
       "it": "{VAR_PLURAL, plural, =1 {movimento da verificare} other {movimenti da verificare}}",
       "en": "{VAR_PLURAL, plural, =1 {transaction to review} other {transactions to review}}"
@@ -3196,6 +3204,14 @@
     "6179592031240056959": {
       "it": "{VAR_PLURAL, plural, =1 {categoria suggerita} other {categorie suggerite}}",
       "en": "{VAR_PLURAL, plural, =1 {suggested category} other {suggested categories}}"
+    },
+    "3812229193648826011": {
+      "it": "In arrivo nei prossimi 7 giorni",
+      "en": "Coming up in the next 7 days"
+    },
+    "5889931838047162592": {
+      "it": "Abbonamenti ›",
+      "en": "Subscriptions ›"
     },
     "9129419994705694408": {
       "it": "Tutto il mese",

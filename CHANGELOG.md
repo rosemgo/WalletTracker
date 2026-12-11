@@ -5,6 +5,15 @@ files have the same sections, and when a version is published (docs/50) its text
 release on GitHub. The numbers follow the MAJOR.MINOR.PATCH rule: `1.0.1` fixes, `1.1.0` adds something, `2.0.0`
 changes something important for those who use it.
 
+## 1.3.5
+
+- **"Update now" with a slow bank: the right message.** When a bank does not answer (Enable Banking waits 60 seconds
+  for each account, then says "timeout"), with several accounts of the same bank "Update now" lasted more than two
+  minutes: the web server stopped waiting and the page said "is the backend running?", even though the backend was on
+  and still working. Now the web server waits up to ten minutes and, if that is not enough, the page says a bank is
+  taking too long and the update goes on on the server. The other cases have their own sentence too: backend off, no
+  connection, error with its code.
+
 ## 1.3.4
 
 - **The cash chart, solid also on the days when the bank gave no balance.** With the app always on some days stayed

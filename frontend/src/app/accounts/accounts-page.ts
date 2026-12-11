@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -117,9 +118,9 @@ export class AccountsPage implements OnInit {
         this.message.set(`${updated}${failed}.`);
         this.loadAccounts();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.syncing.set(false);
-        this.error.set($localize`L'aggiornamento non è riuscito: il backend è avviato?`);
+        this.error.set(syncErrorText(error));
       },
     });
   }
@@ -316,4 +317,29 @@ export function outcomeLine(outcome: AccountOutcome, name: string): string {
     parts.push($localize`${outcome.pending}:pending: in attesa`);
   }
   return `${name}: ${parts.length > 0 ? parts.join(', ') : $localize`nessun movimento nuovo`}`;
+}
+
+/**
+ * Perché "Aggiorna ora" non ha avuto risposta. Prima c'era una frase sola, "il backend è avviato?", anche quando il
+ * backend era acceso e stava solo aspettando una banca lenta: nginx smetteva di aspettare e la pagina pensava che il
+ * backend fosse spento. Ora la frase dice che cosa è successo davvero.
+ */
+export function syncErrorText(error: unknown): string {
+  if (!(error instanceof HttpErrorResponse)) {
+    return $localize`L'aggiornamento non è riuscito.`;
+  }
+  if (error.status === 504) {
+    // nginx ha smesso di aspettare: il backend è acceso e sta ancora parlando con le banche (una banca lenta).
+    return $localize`Una banca sta impiegando troppo a rispondere. L'aggiornamento continua sul server: tra qualche minuto ricarica la pagina, e accanto a ogni conto vedrai com'è andata.`;
+  }
+  if (error.status === 502 || error.status === 503) {
+    return $localize`Il backend non risponde: dal server, controlla con  docker compose ps`;
+  }
+  if (error.status === 0) {
+    return $localize`Non riesco a raggiungere WalletTracker: controlla la connessione a internet (o Tailscale).`;
+  }
+  if (typeof error.error?.detail === 'string') {
+    return error.error.detail;
+  }
+  return $localize`L'aggiornamento non è riuscito (codice ${error.status}:status:).`;
 }
