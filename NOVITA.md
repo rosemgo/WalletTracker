@@ -5,6 +5,15 @@ descrizione della release su GitHub. La stessa cosa in inglese è in [CHANGELOG.
 stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la regola MAGGIORE.MINORE.CORREZIONE: `1.0.1` corregge,
 `1.1.0` aggiunge qualcosa, `2.0.0` cambia qualcosa di importante per chi lo usa.
 
+## 1.3.5
+
+- **"Aggiorna ora" con una banca lenta: il messaggio giusto.** Quando una banca non risponde (Enable Banking aspetta 60
+  secondi per ogni conto, poi dice "timeout"), con più conti della stessa banca "Aggiorna ora" durava più di due minuti:
+  il server web smetteva di aspettare e la pagina diceva "il backend è avviato?", anche se il backend era acceso e
+  stava ancora lavorando. Ora il server web aspetta fino a dieci minuti e, se non basta, la pagina dice che una banca
+  sta impiegando troppo e che l'aggiornamento continua sul server. Anche gli altri casi hanno la loro frase: backend
+  spento, connessione assente, errore con il suo codice.
+
 ## 1.3.4
 
 - **Il grafico della liquidità, pieno anche nei giorni in cui la banca non ha dato il saldo.** Con l'app sempre accesa

@@ -1,4 +1,5 @@
 import { registerLocaleData } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import localeIt from '@angular/common/locales/it';
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -15,7 +16,7 @@ import {
   Transaction,
 } from '../api/models';
 import { WalletApi } from '../api/wallet-api';
-import { AccountsPage, outcomeLine } from './accounts-page';
+import { AccountsPage, outcomeLine, syncErrorText } from './accounts-page';
 import { parseBalance } from './balance-form';
 
 const CARD: Account = {
@@ -672,5 +673,26 @@ describe('AccountsPage', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'per la banca: Carta di credito',
     );
+  });
+});
+
+describe('syncErrorText', () => {
+  const failure = (status: number, error: unknown = null) =>
+    new HttpErrorResponse({ status, error });
+
+  it('a slow bank is not a backend that is off', () => {
+    // nginx smette di aspettare (504) mentre il backend parla ancora con la banca.
+    expect(syncErrorText(failure(504))).toContain('Una banca sta impiegando troppo a rispondere');
+    expect(syncErrorText(failure(504))).not.toContain('backend');
+  });
+
+  it('says what really happened in the other cases', () => {
+    expect(syncErrorText(failure(502))).toContain('Il backend non risponde');
+    expect(syncErrorText(failure(0))).toContain('Non riesco a raggiungere WalletTracker');
+    expect(syncErrorText(failure(409, { detail: 'Un aggiornamento è già in corso.' }))).toBe(
+      'Un aggiornamento è già in corso.',
+    );
+    expect(syncErrorText(failure(500))).toBe("L'aggiornamento non è riuscito (codice 500).");
+    expect(syncErrorText(new Error('x'))).toBe("L'aggiornamento non è riuscito.");
   });
 });
