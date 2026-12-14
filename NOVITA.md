@@ -5,6 +5,15 @@ descrizione della release su GitHub. La stessa cosa in inglese è in [CHANGELOG.
 stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la regola MAGGIORE.MINORE.CORREZIONE: `1.0.1` corregge,
 `1.1.0` aggiunge qualcosa, `2.0.0` cambia qualcosa di importante per chi lo usa.
 
+## 1.3.6
+
+- **Pagina Conti: il motivo vero quando una banca non si aggiorna.** Prima, per molti errori, si leggeva solo "La banca
+  ha risposto con un errore (codice 408)", e per capire di più bisognava aprire il log del backend. Ora:
+  - quando la banca non risponde in tempo (codice 408 o 504: Enable Banking la aspetta 60 secondi, poi rinuncia), la
+    pagina lo dice in parole: è un rallentamento della banca, che di solito passa da solo;
+  - per gli altri errori, accanto al codice c'è il motivo scritto da Enable Banking (per esempio
+    `WRONG_TRANSACTIONS_PERIOD · Wrong transactions period requested`), in inglese, così come arriva.
+
 ## 1.3.5
 
 - **"Aggiorna ora" con una banca lenta: il messaggio giusto.** Quando una banca non risponde (Enable Banking aspetta 60

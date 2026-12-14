@@ -5,6 +5,15 @@ files have the same sections, and when a version is published (docs/50) its text
 release on GitHub. The numbers follow the MAJOR.MINOR.PATCH rule: `1.0.1` fixes, `1.1.0` adds something, `2.0.0`
 changes something important for those who use it.
 
+## 1.3.6
+
+- **Accounts page: the real reason when a bank does not update.** Before, for many errors, the page only said "The bank
+  answered with an error (code 408)", and to know more you had to open the backend log. Now:
+  - when the bank does not answer in time (code 408 or 504: Enable Banking waits 60 seconds for it, then gives up), the
+    page says so in words: the bank is slow for a while, and usually it passes by itself;
+  - for the other errors, next to the code there is the reason written by Enable Banking (for example
+    `WRONG_TRANSACTIONS_PERIOD · Wrong transactions period requested`), in English, as it arrives.
+
 ## 1.3.5
 
 - **"Update now" with a slow bank: the right message.** When a bank does not answer (Enable Banking waits 60 seconds
