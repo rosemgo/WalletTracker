@@ -106,10 +106,38 @@ della banca: quelli sono fissi in `docker-compose.yml`.
 
 ## Parte D: sul PC Windows
 
+**0. Ubuntu in WSL e Docker, una volta.** Docker Desktop usa già WSL per sé (in `wsl -l -v` c'è `docker-desktop`), ma
+quello è il suo motore, non un posto dove lavorare: serve una distribuzione Linux tua, Ubuntu. Da PowerShell come
+amministratore:
+
+```bash
+wsl --install -d Ubuntu
+```
+
+Al primo avvio chiede un nome utente e una password per Linux (la password non si vede mentre la scrivi). Se dà
+`Wsl/Service/E_UNEXPECTED` e continua a chiedere il nome utente: `Ctrl+C`, `wsl --update`, riavvia Windows,
+`wsl --unregister Ubuntu` (l'Ubuntu appena installato e vuoto; **mai** `docker-desktop`, che ha i dati di Docker) e
+di nuovo `wsl --install -d Ubuntu`.
+
+Poi, in Docker Desktop: **Settings → Resources → WSL integration** → attiva **Ubuntu** → **Apply & restart**. Infine,
+nel terminale di Ubuntu, il permesso di usare Docker:
+
+```bash
+sudo usermod -aG docker $USER
+```
+
+Vale da un nuovo avvio di Ubuntu: chiudilo, in PowerShell `wsl --shutdown`, riaprilo. `docker version` deve mostrare
+sia **Client** sia **Server**.
+
+**Aprire Ubuntu nel posto giusto.** Dal menu Start ("Ubuntu") parte nella tua home (`~`, cioè `/home/<utente>`). Da
+PowerShell usa `wsl ~`: il semplice `wsl` parte dalla cartella di Windows in cui sei (`/mnt/c/...`), cioè dal disco
+`C:`. Il prompt lo dice: `utente@pc:~$` è la home di Linux, `.../mnt/c/...` è Windows.
+
 **1. Il codice dentro WSL, non su `C:`.** Docker gira in WSL: con il codice su `C:` ogni lettura passa da Windows a
 Linux, e la build e `ng serve` diventano lentissimi. In più, se la cartella su `C:` è sincronizzata (Nextcloud,
 OneDrive, Dropbox...), è meglio che non lo sia la cartella `.git`: con due copie aperte insieme a volte si rovina.
-Dal terminale di Ubuntu:
+Il disco di WSL invece non è sincronizzato da niente: la copia sicura è GitHub, quindi `git push` spesso. Dal
+terminale di Ubuntu, nella home:
 
 ```bash
 mkdir -p ~/progetti && cd ~/progetti
@@ -123,14 +151,21 @@ git clone https://github.com/rosemgo/WalletTracker.git
 cd WalletTracker && code .
 ```
 
-La copia su `C:` resta com'è (con il suo `.env`): il Dev Container non la usa.
+La copia su `C:` resta com'è (con il suo `.env`): il Dev Container non la usa. Per i commit, il tuo nome e la tua
+email vanno impostati una volta in Ubuntu (`git config --global user.name ...` e `user.email ...`): il Dev Container
+li copia da lì.
 
-**2. Reopen in Container.** VS Code si apre collegato a WSL (in basso a sinistra: `WSL: Ubuntu`), vede
-`.devcontainer/` e propone **Reopen in Container**. Se non lo propone: `F1` → **Dev Containers: Reopen in Container**.
+**2. Reopen in Container.** VS Code si apre collegato a WSL (in basso a sinistra: `WSL: Ubuntu`). Se in alto c'è la
+striscia "Restricted Mode", **Manage → Trust**: senza, le estensioni restano spente. Poi VS Code propone **Reopen in
+Container**; se non lo propone: `F1` → **Dev Containers: Reopen in Container**.
 
 La prima volta ci vogliono alcuni minuti: scarica le immagini, aggiunge Maven, Node e Docker, poi `post-create.sh`
-scarica le dipendenze. Alla fine, nel terminale, `Pronto.` e se ha trovato le credenziali della banca. Le volte dopo
-parte in pochi secondi.
+scarica le dipendenze. Alla fine, in basso a sinistra, **Dev Container: WalletTracker (sviluppo)** e, nel terminale,
+`Pronto.` e se ha trovato le credenziali della banca. Le volte dopo parte in pochi secondi: VS Code lo propone tra le
+cartelle recenti, come "WalletTracker [Dev Container]".
+
+**3. Le porte.** Nella scheda **Ports** di VS Code devono esserci `localhost:8080` e `localhost:8443`. Se ci sono altri
+numeri (per esempio 59888 e 59889), Windows ha riservato quelle porte: parte I.
 
 ## Parte E: su un server Linux, con Remote-SSH
 
@@ -254,3 +289,8 @@ installata potrebbero portarsi via `wallettracker_db-data`, cioè i tuoi dati ve
 | "Collega una banca" dice che Enable Banking non è configurato | manca `banca.env` o `enable-banking.pem` in `~/.config/wallettracker-dev` (i nomi devono essere esatti): sistemali e fai **Rebuild Container** |
 | Il backend non riesce a leggere `enable-banking.pem` (errore all'avvio o al collegamento) | i permessi: il file deve essere del tuo utente, non di root (`chmod 600`, parte C) |
 | Tutto lentissimo su Windows | il codice è su `C:` invece che in WSL: parte D, punto 1 |
+| "Reopen in Container" resta fermo su `docker version`, o `docker version` in Ubuntu non risponde | il collegamento tra Ubuntu e Docker Desktop si è inceppato (succede dopo un `wsl --shutdown`): **Quit Docker Desktop** dall'icona vicino all'orologio (chiudere la finestra non basta), riaprilo, aspetta "Engine running", poi `F1` → **Developer: Reload Window** e di nuovo **Reopen in Container** |
+| `permission denied ... /var/run/docker.sock` in Ubuntu | manca il gruppo `docker`, o Ubuntu non è stato riavviato dopo: parte D, punto 0 |
+| Nella scheda **Ports** le porte sono altre (59888, 59889...) invece di 8080 e 8443 | Windows le ha riservate per Hyper-V: `netsh interface ipv4 show excludedportrange protocol=tcp` mostra intervalli che le contengono. Succede quando le porte dinamiche partono troppo in basso (`netsh int ipv4 show dynamicport tcp` dice 1024): da PowerShell come amministratore `netsh int ipv4 set dynamic tcp start=49152 num=16384` e `netsh int ipv6 set dynamic tcp start=49152 num=16384` (il valore di serie di Windows), poi riavvia. Lo stesso blocco impedisce anche la 8000 dell'app installata |
+| Il browser dà "connessione annullata" su https://localhost:8443, ma `curl -k https://localhost:8443` dentro il container risponde | `ss -ltnp \| grep 8443` dice `[::1]:8443`: `ng serve` ascolta solo su IPv6 e VS Code si collega a 127.0.0.1. `sviluppo.env` lo evita (`NODE_OPTIONS=--dns-result-order=ipv4first`): se il container è di prima, **Rebuild Container** |
+| Il browser avvisa che il certificato non è valido | è quello di prova di `ng serve`: **Avanzate → Accetta il rischio e continua** (una volta) |

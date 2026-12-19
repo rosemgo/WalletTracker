@@ -19,6 +19,8 @@ echo "==> Frontend: dipendenze di npm (le versioni esatte di package-lock.json)"
 versione_cli=$(node -p "require('./frontend/package.json').devDependencies['@angular/cli']")
 echo "==> Angular CLI ${versione_cli}"
 npm install -g --no-audit --no-fund "@angular/cli@${versione_cli}"
+# Al primo "npm start" Angular chiederebbe se attivare il completamento dei comandi con TAB: la domanda la diamo per fatta.
+ng config --global cli.completion.prompted true
 
 echo
 echo "Pronto. Backend: cd backend && ./mvnw spring-boot:run   Dashboard: cd frontend && npm start"
