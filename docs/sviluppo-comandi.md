@@ -77,6 +77,14 @@ poi apri **https://localhost:8443**. Il server di Angular passa le chiamate `/ap
 **4. Alla fine**: ferma `mvnw` e `npm start` con **Ctrl+C**, poi rilancia lo script (modo A). L'app nel container
 torna accesa, con le tue modifiche.
 
+## Modo C: il Dev Container (tutto in VS Code, niente da installare)
+
+Backend, dashboard, test e un database **di sviluppo** dentro un container, con VS Code collegato (anche da un server,
+con Remote-SSH). È un'istanza a parte: il suo database e la sua chiave di cifratura, il progetto Compose
+`wallettracker-dev`, la sincronizzazione automatica spenta (solo "Aggiorna ora"). Per questo può restare acceso
+insieme all'app installata senza consumare le letture automatiche dalle banche. Come si usa:
+[`docs/sviluppo-dev-container.md`](sviluppo-dev-container.md).
+
 ## Collegare una banca mentre sviluppi
 
 Con il modo B la dashboard è `ng serve` su **https://localhost:8443**, e la banca deve tornare lì. Nel `.env`,

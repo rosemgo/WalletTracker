@@ -1,0 +1,88 @@
+# Il Dev Container di WalletTracker (docs/sviluppo-dev-container.md): due container, solo per lo SVILUPPO.
+#
+#   app  il container in cui lavori: VS Code ci entra, e da qui lanci ./mvnw, npm, i test. Java 21, Maven, Node 24,
+#        Angular CLI e un Docker tutto suo (per i test con Testcontainers) li aggiunge devcontainer.json.
+#   db   un PostgreSQL 18 SOLO per lo sviluppo, con il suo volume. Non è il database dell'app installata.
+#
+# Questo file lo avvia VS Code ("Reopen in Container"), non serve lanciarlo a mano. Non c'entra con il
+# docker-compose.dev.yml della radice, che aggiunge una porta al database dell'app installata (docs/44, parte E).
+
+# Il nome del progetto Compose: prefisso dei container e della rete. È DIVERSO da "wallettracker" (l'app installata,
+# docker-compose.yml): i due gruppi non si toccano mai, e "docker compose ls" li mostra separati.
+name: wallettracker-dev
+
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/java:21
+    # Il container resta acceso senza fare niente: i programmi (backend, ng serve) li avvii tu dal terminale di VS Code.
+    command: sleep infinity
+    volumes:
+      # Il codice: la cartella che hai aperto in VS Code, con il percorso che il container si aspetta.
+      # (devcontainer.json → workspaceFolder). Il codice resta sul tuo disco: il container lo vede e basta.
+      - ..:/workspaces/WalletTracker:cached
+      # Le dipendenze di Maven (~/.m2), in un volume: un "Rebuild Container" non le riscarica da capo.
+      - m2:/home/vscode/.m2
+      # I dati dell'istanza di sviluppo che non stanno nel database: la chiave di cifratura (docs/17) e le cartelle
+      # dei backup. In un volume, fuori dal codice: niente rischio di finire su Git, e restano dopo un Rebuild.
+      - dati:/var/lib/wallettracker-dev
+      # Le tue credenziali di Enable Banking, in SOLA LETTURA (":ro"), dalla cartella fuori dal progetto che prepari
+      # una volta (docs/sviluppo-dev-container.md, parte C). Se è vuota, l'app parte lo stesso, senza banca.
+      # La cartella la crea, se manca, initializeCommand in devcontainer.json.
+      - ${HOME:-/nonexistent}/.config/wallettracker-dev:/opt/wallettracker-dev-banca:ro
+    # Le variabili per il backend (application.yml le legge con ${NOME:valore}). Due file, in ordine: il secondo
+    # vince sul primo. "required: false": il tuo file può mancare.
+    env_file:
+      - path: ./sviluppo.env
+      - path: ${HOME:-/nonexistent}/.config/wallettracker-dev/banca.env
+        required: false
+    # Queste invece vincono su tutto, anche sul tuo banca.env e su un eventuale .env nella cartella del progetto
+    # (application.yml legge anche ../.env, ma le variabili d'ambiente contano di più): sono le protezioni che
+    # tengono l'istanza di sviluppo lontana dall'app installata.
+    environment:
+      # Il database di sviluppo qui sotto ("db" è il nome del servizio nella rete di Compose), mai un altro.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: wallettracker_sviluppo
+      POSTGRES_USER: wallettracker
+      POSTGRES_PASSWORD: sviluppo
+      # La chiave di cifratura di QUESTA istanza (la crea il backend al primo avvio): mai .data/encryption.key.
+      WALLETTRACKER_KEY_FILE: /var/lib/wallettracker-dev/encryption.key
+      WALLETTRACKER_BACKUP_DIR: /var/lib/wallettracker-dev/backup
+      WALLETTRACKER_BACKUP_STATE_DIR: /var/lib/wallettracker-dev/backup-stato
+      # La chiave privata di Enable Banking: solo quella nella cartella montata sopra, mai secrets/ del progetto.
+      ENABLE_BANKING_PRIVATE_KEY_PATH: /opt/wallettracker-dev-banca/enable-banking.pem
+      # Dopo il consenso la banca torna a ng serve (npm start), che VS Code porta sul tuo PC: https://localhost:8443.
+      ENABLE_BANKING_REDIRECT_URL: https://localhost:8443/callback
+      WALLETTRACKER_ALLOWED_HOSTS: localhost,127.0.0.1
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    # La stessa immagine dell'app installata (docker-compose.yml): le migrazioni Flyway si provano sulla stessa versione.
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wallettracker_sviluppo
+      POSTGRES_USER: wallettracker
+      # Una password scritta qui, nel codice: il database di sviluppo non ha porte aperte sul PC (nessun "ports"), lo
+      # raggiunge solo il container "app" nella rete di Compose. VS Code lo porta sul tuo PC solo se lo chiedi tu.
+      POSTGRES_PASSWORD: sviluppo
+      TZ: Europe/Rome
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wallettracker -d wallettracker_sviluppo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  # Nomi scritti per intero ("name"), così in Docker Desktop si riconoscono a colpo d'occhio. Nessuno è
+  # wallettracker_db-data, il volume dell'app installata.
+  db-data:
+    name: wallettracker-dev-db
+  m2:
+    name: wallettracker-dev-m2
+  dati:
+    name: wallettracker-dev-dati
