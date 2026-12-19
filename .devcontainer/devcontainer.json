@@ -1,0 +1,68 @@
+// Il Dev Container di WalletTracker: come usarlo è spiegato in docs/sviluppo-dev-container.md.
+// VS Code lo legge quando scegli "Reopen in Container" (estensione Dev Containers). Funziona uguale sul PC (Windows con
+// WSL2, Linux, macOS) e su un server Linux raggiunto con Remote-SSH: i container girano dove sta il codice.
+{
+  "name": "WalletTracker (sviluppo)",
+
+  // I due container (app + database di sviluppo) sono descritti in docker-compose.yml, qui accanto.
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "runServices": ["app", "db"],
+  "workspaceFolder": "/workspaces/WalletTracker",
+  "remoteUser": "vscode",
+
+  // Gira sul TUO computer (o sul server, con Remote-SSH) prima di avviare i container: crea, se manca, la cartella
+  // delle credenziali di Enable Banking, che docker-compose.yml monta in sola lettura. Vuota = app senza banca.
+  "initializeCommand": "mkdir -p \"$HOME/.config/wallettracker-dev\"",
+
+  // Quello che manca all'immagine (Java 21 c'è già): Maven, Node.js 24 LTS (la versione della CI) e un Docker tutto
+  // suo dentro il container, per i test con Testcontainers. "Docker in Docker": i container dei test non vedono
+  // quelli del tuo computer, né l'app installata.
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "none",
+      "installMaven": "true"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    },
+    // "moby": false = Docker CE, quello ufficiale di Docker: l'immagine è Debian 13 (trixie), dove i pacchetti di Moby
+    // (la versione open source di Microsoft) non ci sono.
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "moby": false
+    }
+  },
+
+  // Al primo avvio (e dopo un "Rebuild Container"): scarica le dipendenze di Maven e di npm e installa Angular CLI.
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+
+  // Le porte che VS Code porta sul tuo PC (anche dal server, con Remote-SSH). Mai 8000/8001: sono dell'app installata.
+  "forwardPorts": [8080, 8443, "db:5432"],
+  "portsAttributes": {
+    "8080": { "label": "Backend (./mvnw spring-boot:run)" },
+    "8443": { "label": "Dashboard (npm start)", "protocol": "https" },
+    "db:5432": { "label": "PostgreSQL di sviluppo", "onAutoForward": "silent" }
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vscjava.vscode-java-pack",
+        "vmware.vscode-boot-dev-pack",
+        "angular.ng-template",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "editorconfig.editorconfig",
+        "ms-azuretools.vscode-docker"
+      ],
+      "settings": {
+        // Il progetto Maven è in backend/: le estensioni Java lo trovano da sole, e si aggiornano quando cambia pom.xml.
+        "java.configuration.updateBuildConfiguration": "automatic",
+        // Prettier usa frontend/.prettierrc.
+        "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+        "[html]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+        "[css]": { "editor.defaultFormatter": "esbenp.prettier-vscode" }
+      }
+    }
+  }
+}

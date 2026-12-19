@@ -118,19 +118,20 @@ correzioni stanno nel database e si modificano dalla dashboard. I principi sono 
 ## Struttura del repository
 
 ```
-.github/    integrazione continua (GitHub Actions): build e test a ogni push, rilascio delle versioni
-English/    il LEGGIMI in inglese e i file da doppio clic con i nomi inglesi
-backend/    applicazione Spring Boot (con il suo Dockerfile)
-frontend/   dashboard Angular e configurazione di nginx (con il suo Dockerfile)
-docker/     il container dei backup
-docs/       documentazione tecnica, passo per passo
-secrets/    chiave privata di Enable Banking (ignorata da Git)
-.env        configurazione personale (ignorato da Git; si parte da .env.example)
+.devcontainer/  l'ambiente di sviluppo per VS Code (Dev Container): docs/sviluppo-dev-container.md
+.github/        integrazione continua (GitHub Actions): build e test a ogni push, rilascio delle versioni
+English/        il LEGGIMI in inglese e i file da doppio clic con i nomi inglesi
+backend/        applicazione Spring Boot (con il suo Dockerfile)
+frontend/       dashboard Angular e configurazione di nginx (con il suo Dockerfile)
+docker/         il container dei backup
+docs/           documentazione tecnica, passo per passo
+secrets/        chiave privata di Enable Banking (ignorata da Git)
+.env            configurazione personale (ignorato da Git; si parte da .env.example)
 ```
 
 `docker-compose.yml` avvia l'app completa: database, backend, nginx con la dashboard, backup e, se richiesto, Ollama.
 `docker-compose.build.yml` costruisce le immagini dal codice; `docker-compose.dev.yml` espone la porta del database
-per lo sviluppo.
+per lo sviluppo. `.devcontainer/` è l'ambiente di sviluppo per VS Code (con un suo database, separato).
 
 ## Documentazione tecnica
 
@@ -140,11 +141,18 @@ e i concetti alla base (Spring, JPA, Angular, Docker, sicurezza, reti). Per orie
 - [Modello e regole](docs/03-modello-e-regole.md): come ragiona WalletTracker (conti, ruoli, tipi di movimento,
   classificazione).
 - [La sicurezza](docs/17-sicurezza.md): modello delle minacce, protezioni attive, piano.
-- [Comandi per lo sviluppo](docs/sviluppo-comandi.md) e [la CI su GitHub](docs/ci-github.md).
+- [Comandi per lo sviluppo](docs/sviluppo-comandi.md), [il Dev Container](docs/sviluppo-dev-container.md) e
+  [la CI su GitHub](docs/ci-github.md).
+- [Contribuire](CONTRIBUTING.md): come preparare l'ambiente e proporre una modifica.
 
 ## Sviluppo
 
-Dalla radice del progetto:
+Il modo più rapido per cominciare è il **Dev Container**: con Docker e VS Code (estensione *Dev Containers*) apri il
+progetto e scegli **Reopen in Container**. Java 21, Maven, Node.js 24, Angular CLI e un PostgreSQL di sviluppo, separato
+dall'app installata, sono già pronti. Su Windows il progetto va clonato dentro WSL2. Tutto in
+[`docs/sviluppo-dev-container.md`](docs/sviluppo-dev-container.md); per contribuire, [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+Senza Dev Container, dalla radice del progetto:
 
 ```bash
 ./installa.sh                                 # primo avvio e avvii successivi: crea il .env se manca e avvia (docs/45)
