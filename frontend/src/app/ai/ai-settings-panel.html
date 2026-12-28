@@ -16,11 +16,15 @@
     <label
       ><ng-container i18n> Suggerimenti </ng-container
       ><select
-        [value]="provider()"
+        [value]="ready() ? provider() : ''"
+        [disabled]="!ready()"
         (change)="provider.set($any($event.target).value)"
         aria-label="Suggerimenti con l'IA"
         i18n-aria-label
       >
+        @if (!ready()) {
+          <option i18n value="">Caricamento...</option>
+        }
         <option i18n value="NONE">Spenti</option>
         <option i18n value="OLLAMA">Sul mio computer (Ollama)</option>
         <option i18n value="GEMINI">Nel cloud: Google Gemini</option>
@@ -98,7 +102,7 @@
       />
     }
   }
-  <button i18n type="button" [disabled]="saving()" (click)="save()">Salva</button>
+  <button i18n type="button" [disabled]="saving() || !ready()" (click)="save()">Salva</button>
 
   @if (status(); as s) {
     @if (s.provider === 'OLLAMA' || provider() === 'OLLAMA') {

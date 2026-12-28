@@ -58,8 +58,10 @@ export class AccountsPage implements OnInit {
 
   // Lo stato della pagina, con i signals: quando un valore cambia (set/update), Angular aggiorna
   // da solo le parti del template che lo leggono. Nel template si leggono "chiamandoli": accounts().
-  protected readonly accounts = signal<Account[]>([]);
-  protected readonly loading = signal(true);
+  // I conti sono quelli condivisi (AccountsStore): si parte da quelli già noti, e intanto si chiedono quelli aggiornati: aprendo la pagina la tabella c'è
+  // subito, e quello che le sta sotto non viene spinto giù.
+  protected readonly accounts = this.store.accounts;
+  protected readonly loading = signal(this.accounts().length === 0);
   protected readonly error = signal<string | null>(null);
   protected readonly message = signal<string | null>(null);
   protected readonly syncing = signal(false);
@@ -100,23 +102,24 @@ export class AccountsPage implements OnInit {
     this.nothingArrived.set(false);
     this.api.syncNow().subscribe({
       next: (round) => {
-        this.syncing.set(false);
         const names = new Map(this.accounts().map((a) => [a.id, this.nameOf(a)]));
-        this.syncOutcomes.set(
-          round.accounts.map((o) =>
-            outcomeLine(o, names.get(o.accountId) ?? $localize`Conto ${o.accountId}:accountId:`),
-          ),
+        const outcomes = round.accounts.map((o) =>
+          outcomeLine(o, names.get(o.accountId) ?? $localize`Conto ${o.accountId}:accountId:`),
         );
         const read = round.accounts.filter((o) => o.error === null);
-        this.nothingArrived.set(read.length > 0 && read.every((o) => o.inserted + o.pending === 0));
+        const nothing = read.length > 0 && read.every((o) => o.inserted + o.pending === 0);
         const failed =
           round.failed > 0 ? $localize`, ${round.failed}:failed: con errori (vedi sotto)` : '';
         const updated = plural(round.updated, {
           one: $localize`Aggiornato 1 conto`,
           other: $localize`Aggiornati ${round.updated}:updated: conti`,
         });
-        this.message.set(`${updated}${failed}.`);
-        this.loadAccounts();
+        this.loadAccounts(() => {
+          this.syncing.set(false);
+          this.syncOutcomes.set(outcomes);
+          this.nothingArrived.set(nothing);
+          this.message.set(`${updated}${failed}.`);
+        });
       },
       error: (error: unknown) => {
         this.syncing.set(false);
@@ -130,14 +133,19 @@ export class AccountsPage implements OnInit {
     this.loadAccounts();
   }
 
-  private loadAccounts(): void {
+  /**
+   * @param together quello che va mostrato nello stesso momento dei conti nuovi (la conferma di un'azione): in due tempi,
+   *   la pagina si spostava due volte (docs/caricamento-senza-scatti.md)
+   */
+  private loadAccounts(together: () => void = () => undefined): void {
     this.api.accounts().subscribe({
       next: (accounts) => {
-        this.accounts.set(accounts);
-        this.store.accounts.set(accounts); // i loghi e i nomi accanto ai movimenti seguono (docs/loghi.md)
+        together();
+        this.accounts.set(accounts); // i loghi e i nomi accanto ai movimenti seguono (docs/loghi.md)
         this.loading.set(false);
       },
       error: () => {
+        together();
         this.error.set($localize`Impossibile caricare i conti: il backend è avviato?`);
         this.loading.set(false);
       },
@@ -180,11 +188,12 @@ export class AccountsPage implements OnInit {
       })
       .subscribe({
         next: (account) => {
-          this.message.set(
-            $localize`Conto "${this.nameOf(account)}:name:" creato: ora puoi importare un file CSV.`,
-          );
-          this.form.reset();
-          this.loadAccounts();
+          this.loadAccounts(() => {
+            this.message.set(
+              $localize`Conto "${this.nameOf(account)}:name:" creato: ora puoi importare un file CSV.`,
+            );
+            this.form.reset();
+          });
         },
         error: (response) =>
           this.error.set(response.error?.detail ?? $localize`Il conto non è stato creato.`),
@@ -195,12 +204,13 @@ export class AccountsPage implements OnInit {
   remove(account: Account): void {
     this.api.deleteAccount(account.id).subscribe({
       next: () => {
-        this.confirmingDelete.set(null);
-        this.message.set(
-          $localize`Conto "${this.nameOf(account)}:name:" eliminato, con i suoi movimenti.`,
-        );
-        this.error.set(null);
-        this.loadAccounts();
+        this.loadAccounts(() => {
+          this.confirmingDelete.set(null);
+          this.message.set(
+            $localize`Conto "${this.nameOf(account)}:name:" eliminato, con i suoi movimenti.`,
+          );
+          this.error.set(null);
+        });
       },
       error: (response) => {
         this.confirmingDelete.set(null);
@@ -271,9 +281,10 @@ export class AccountsPage implements OnInit {
     }
     this.api.uploadAccountLogo(account.id, file).subscribe({
       next: () => {
-        this.message.set($localize`Logo di "${account.label}:label:" salvato.`);
-        this.error.set(null);
-        this.loadAccounts();
+        this.loadAccounts(() => {
+          this.message.set($localize`Logo di "${account.label}:label:" salvato.`);
+          this.error.set(null);
+        });
       },
       error: (response) =>
         this.error.set(response.error?.detail ?? $localize`Il logo non è stato salvato.`),
@@ -283,9 +294,10 @@ export class AccountsPage implements OnInit {
   removeLogo(account: Account): void {
     this.api.deleteAccountLogo(account.id).subscribe({
       next: () => {
-        this.message.set($localize`Logo di "${account.label}:label:" tolto.`);
-        this.error.set(null);
-        this.loadAccounts();
+        this.loadAccounts(() => {
+          this.message.set($localize`Logo di "${account.label}:label:" tolto.`);
+          this.error.set(null);
+        });
       },
       error: (response) =>
         this.error.set(response.error?.detail ?? $localize`Il logo non è stato tolto.`),

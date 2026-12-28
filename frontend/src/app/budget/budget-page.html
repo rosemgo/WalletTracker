@@ -53,7 +53,7 @@
           [class.over]="t.spent > t.monthlyAmount"
           [style.width.%]="(t.monthlyAmount > 0 ? Math.min(1, t.spent / t.monthlyAmount) : 0) * 100"
         ></div>
-        @if (isCurrentMonth() && t.monthlyAmount > 0) {
+        @if (shownIsCurrent() && t.monthlyAmount > 0) {
           <div
             class="meter-today"
             [style.left.%]="Math.min(1, t.expectedSoFar / t.monthlyAmount) * 100"
@@ -69,7 +69,7 @@
         <a
           class="budget-name"
           [routerLink]="['/analisi/categoria', b.categoryId]"
-          [queryParams]="{ mese: month() }"
+          [queryParams]="{ mese: shownMonth() }"
         >
           {{ b.category }}
         </a>
@@ -94,7 +94,7 @@
         i18n-aria-label
       >
         <div [class]="'meter-fill ' + b.status.toLowerCase()" [style.width.%]="barPercent(b)"></div>
-        @if (isCurrentMonth()) {
+        @if (shownIsCurrent()) {
           <div
             class="meter-today"
             [style.left.%]="expectedPercent(b)"

@@ -122,7 +122,7 @@
       <p class="error">{{ error() }}</p>
     }
 
-    @if (totalItems() !== null) {
+    @if (totalItems() !== null && accountsReady()) {
       <div class="days" [class.loading]="loading()">
         @for (day of days(); track day.date) {
           <section class="day">
@@ -160,9 +160,9 @@
           </section>
         } @empty {
           <p class="card empty">
-            @if (text().trim() !== '') {
+            @if (shownText() !== '') {
               <ng-container i18n>
-                Nessun movimento trovato per "{{ text().trim() }}" con questi filtri.
+                Nessun movimento trovato per "{{ shownText() }}" con questi filtri.
               </ng-container>
             } @else {
               <ng-container i18n> Nessun movimento con questi filtri. </ng-container>
@@ -178,7 +178,7 @@
           <p i18n class="secondary count">{{ items().length }} di {{ totalItems() }} movimenti</p>
         }
       </div>
-    } @else if (loading()) {
+    } @else if (loading() || !accountsReady()) {
       <p i18n>Caricamento...</p>
     }
   </div>

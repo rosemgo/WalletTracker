@@ -62,8 +62,19 @@ export class BudgetPage implements OnInit {
   protected readonly message = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
 
-  /** Il mese in corso è quello mostrato? Allora ha senso il segno "oggi" sulle barre. */
+  /** Il mese scelto con le frecce è quello in corso? Il titolo e le frecce cambiano subito, al tocco. */
   protected readonly isCurrentMonth = computed(() => this.month() === this.thisMonth);
+
+  /**
+   * Il mese dei budget mostrati: cambia quando arrivano, non al tocco. Le frasi e il segno "oggi" lo seguono: seguendo
+   * il titolo, per un attimo si leggeva "Rispettati 1 su 4" con i numeri del mese lasciato
+   * (docs/caricamento-senza-scatti.md).
+   */
+  protected readonly shownMonth = signal(this.thisMonth);
+  /** I budget mostrati sono del mese in corso? Allora ha senso il segno "oggi" sulle barre. */
+  protected readonly shownIsCurrent = computed(() => this.shownMonth() === this.thisMonth);
+  /** Il numero dell'ultima richiesta: con le frecce premute in fretta conta solo l'ultima risposta. */
+  private lastRequest = 0;
 
   /** "Ottobre 2026". */
   protected readonly monthTitle = computed(() => {
@@ -98,7 +109,7 @@ export class BudgetPage implements OnInit {
     };
     return {
       ...total,
-      sentence: this.isCurrentMonth()
+      sentence: this.shownIsCurrent()
         ? paceSentence(total.spent, total.expectedSoFar, (v) => this.euros(v, total.currency))
         : $localize`Rispettati ${total.kept}:kept: su ${total.count}:count:.`,
     };
@@ -155,7 +166,7 @@ export class BudgetPage implements OnInit {
   /** La frase del ritmo di un budget, o per un mese passato la media dei tre mesi prima. */
   protected budgetNote(budget: Budget): string {
     const euros = (v: number) => this.euros(v, budget.currency);
-    return this.isCurrentMonth()
+    return this.shownIsCurrent()
       ? paceSentence(budget.spent, budget.expectedSoFar, euros)
       : $localize`Nei tre mesi prima, in media ${euros(budget.averageLast3Months)}:amount:.`;
   }
@@ -201,9 +212,10 @@ export class BudgetPage implements OnInit {
     this.error.set(null);
     saved$.subscribe({
       next: (budget) => {
-        this.message.set($localize`Budget "${budget.category}:category:" salvato.`);
-        this.cancel();
-        this.load();
+        this.load(() => {
+          this.message.set($localize`Budget "${budget.category}:category:" salvato.`);
+          this.cancel();
+        });
       },
       error: (response) =>
         this.error.set(response.error?.detail ?? $localize`Il budget non è stato salvato.`),
@@ -213,8 +225,9 @@ export class BudgetPage implements OnInit {
   remove(budget: Budget): void {
     this.api.deleteBudget(budget.id).subscribe({
       next: () => {
-        this.message.set($localize`Budget "${budget.category}:category:" eliminato.`);
-        this.load();
+        this.load(() =>
+          this.message.set($localize`Budget "${budget.category}:category:" eliminato.`),
+        );
       },
       error: () => this.error.set($localize`Il budget non è stato eliminato.`),
     });
@@ -232,15 +245,32 @@ export class BudgetPage implements OnInit {
     );
   }
 
-  private load(): void {
+  /**
+   * I budget del mese scelto.
+   *
+   * @param together quello che va mostrato nello stesso momento (la conferma di un'azione): prima la scritta e poi
+   *   l'elenco erano due spostamenti della pagina
+   */
+  private load(together: () => void = () => undefined): void {
     this.loading.set(true);
-    this.api.budgets(this.month()).subscribe({
+    const month = this.month();
+    const request = ++this.lastRequest;
+    this.api.budgets(month).subscribe({
       next: (budgets) => {
+        together();
+        if (request !== this.lastRequest) {
+          return;
+        }
         this.budgets.set(budgets);
+        this.shownMonth.set(month);
         this.loading.set(false);
         this.loaded.set(true);
       },
       error: () => {
+        together();
+        if (request !== this.lastRequest) {
+          return;
+        }
         this.error.set($localize`Impossibile caricare i budget: il backend è avviato?`);
         this.loading.set(false);
         this.loaded.set(true);

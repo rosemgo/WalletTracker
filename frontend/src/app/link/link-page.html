@@ -99,11 +99,13 @@
 
 @if (returnAddress() === null) {
   <!-- Senza un indirizzo di ritorno "Collega" non potrebbe funzionare: l'elenco delle banche non serve. -->
-} @else if (loading()) {
+} @else if (loading() && banks().length === 0) {
   <p i18n>Caricamento delle banche...</p>
 } @else {
+  <!-- Cambiando paese l'elenco di prima resta, spento, finché non arriva il nuovo: sparendo, la pagina si accorciava e
+       si riallungava un attimo dopo (docs/caricamento-senza-scatti.md). -->
   <div class="table-scroll">
-    <table>
+    <table [class.loading]="loading()">
       <tbody>
         @for (bank of filteredBanks(); track bank.name) {
           <tr>
@@ -114,7 +116,11 @@
               }
             </td>
             <td class="amount">
-              <button type="button" [disabled]="starting() !== null" (click)="connect(bank)">
+              <button
+                type="button"
+                [disabled]="starting() !== null || loading()"
+                (click)="connect(bank)"
+              >
                 <ng-container i18n>{starting() === bank.name, select,
                   true {Apertura della banca...}
                   other {Collega}

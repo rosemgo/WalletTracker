@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import { Frequency, SubscriptionOverview, SubscriptionSuggestion } from '../api/models';
 import { WalletApi } from '../api/wallet-api';
@@ -89,23 +90,39 @@ export class SubscriptionsPage implements OnInit {
   }
 
   private done(message: string): void {
-    this.message.set(message);
-    this.error.set(null);
-    this.load();
+    this.load(() => {
+      this.message.set(message);
+      this.error.set(null);
+    });
   }
 
   private fail(response: { error?: { detail?: string } }): void {
     this.error.set(response.error?.detail ?? $localize`Operazione non riuscita.`);
   }
 
-  private load(): void {
-    this.api.subscriptions().subscribe({
-      next: (overview) => this.overview.set(overview),
-      error: () =>
-        this.error.set($localize`Impossibile caricare gli abbonamenti: il backend è avviato?`),
-    });
-    this.api.subscriptionSuggestions().subscribe({
-      next: (suggestions) => this.suggestions.set(suggestions),
+  /**
+   * Gli abbonamenti e i suggerimenti, mostrati insieme: confermandone uno passa dai secondi ai primi, e in due tempi si
+   * vedeva per un attimo in tutti e due gli elenchi (docs/caricamento-senza-scatti.md).
+   *
+   * @param together quello che va mostrato nello stesso momento: la conferma dell'azione
+   */
+  private load(together: () => void = () => undefined): void {
+    forkJoin({
+      overview: this.api.subscriptions(),
+      // Senza suggerimenti la pagina serve lo stesso: restano quelli di prima.
+      suggestions: this.api.subscriptionSuggestions().pipe(catchError(() => of(null))),
+    }).subscribe({
+      next: ({ overview, suggestions }) => {
+        together();
+        this.overview.set(overview);
+        if (suggestions !== null) {
+          this.suggestions.set(suggestions);
+        }
+      },
+      error: () => {
+        together();
+        this.error.set($localize`Impossibile caricare gli abbonamenti: il backend è avviato?`);
+      },
     });
   }
 }

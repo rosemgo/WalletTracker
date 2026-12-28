@@ -256,11 +256,11 @@ export class ImportPage implements OnInit {
     this.error.set(null);
     this.api.importCsv(file, accountId, this.mapping.getRawValue()).subscribe({
       next: (result) => {
-        this.importing.set(false);
-        this.result.set(result);
         // Il saldo si scrive solo per un conto manuale: quello di un conto collegato lo dà la banca.
-        if (!this.linked()) {
-          this.loadImportedAccount(accountId);
+        if (this.linked()) {
+          this.showResult(result, null);
+        } else {
+          this.loadImportedAccount(accountId, result);
         }
       },
       error: (response) => {
@@ -275,18 +275,22 @@ export class ImportPage implements OnInit {
 
   /**
    * Il conto appena importato, con il saldo aggiornato dai movimenti nuovi. Se non ha ancora un saldo, si chiede
-   * subito; altrimenti si mostra, da confrontare con la banca.
+   * subito; altrimenti si mostra, da confrontare con la banca. Arriva insieme al risultato: un attimo dopo, spingeva
+   * giù i pulsanti sotto il messaggio (docs/caricamento-senza-scatti.md).
    */
-  private loadImportedAccount(accountId: number): void {
-    this.balanceSaved.set(false);
+  private loadImportedAccount(accountId: number, result: ImportResult): void {
     this.api.accounts().subscribe({
-      next: (accounts) => {
-        const account = accounts.find((a) => a.id === accountId) ?? null;
-        this.importedAccount.set(account);
-        this.editingBalance.set(account !== null && account.balance === null);
-      },
-      error: () => this.importedAccount.set(null), // il saldo è un di più: l'importazione è fatta
+      next: (accounts) => this.showResult(result, accounts.find((a) => a.id === accountId) ?? null),
+      error: () => this.showResult(result, null), // il saldo è un di più: l'importazione è fatta
     });
+  }
+
+  private showResult(result: ImportResult, account: Account | null): void {
+    this.importing.set(false);
+    this.balanceSaved.set(false);
+    this.importedAccount.set(account);
+    this.editingBalance.set(account !== null && account.balance === null);
+    this.result.set(result);
   }
 
   onBalanceSaved(account: Account): void {

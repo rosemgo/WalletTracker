@@ -9,6 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Observable, catchError, forkJoin, map, of, shareReplay } from 'rxjs';
 
 import { WITHOUT_CATEGORY, categoryGroups, kindOf, needsCategory } from '../api/category-groups';
 import { TYPES, TYPE_LABELS } from '../api/labels';
@@ -29,7 +30,7 @@ import { merchantSearch } from './merchant-search';
 
 export { MAX_SEARCH_WORDS, merchantSearch } from './merchant-search';
 import { TransactionsChanged } from './transactions-changed';
-import { shortAccountName } from '../accounts/accounts-store';
+import { AccountsStore, shortAccountName } from '../accounts/accounts-store';
 import { Avatar } from './avatar';
 import { LocalDatePipe } from '../text/dates';
 import { UpperFirstPipe } from '../text/upper-first.pipe';
@@ -104,7 +105,10 @@ export class TransactionDetail implements OnInit {
 
   protected readonly detail = signal<Detail | null>(null);
   protected readonly error = signal<string | null>(null);
-  protected readonly accounts = signal<Account[]>([]);
+  /** Si parte dai conti già noti, poi si aggiornano: il nome del conto c'è dal primo momento. */
+  protected readonly accounts = signal<Account[]>(inject(AccountsStore).accounts());
+  /** I conti si sanno (o non si sono potuti leggere)? Prima, i movimenti comparirebbero senza il nome del loro conto. */
+  protected readonly accountsReady = signal(this.accounts().length > 0);
   protected readonly categories = signal<Category[]>([]);
 
   /** Il foglio aperto: la scelta della categoria o del tipo; null = nessuno. */
@@ -116,6 +120,13 @@ export class TransactionDetail implements OnInit {
   protected readonly done = signal<Done | null>(null);
   protected readonly showRaw = signal(false);
   protected readonly editingNote = signal(false);
+
+  /** Il movimento dell'indirizzo: durante il caricamento, `detail` è ancora quello di prima. */
+  private currentId = 0;
+  /** Il numero dell'ultima richiesta: conta solo la sua risposta. */
+  private lastRequest = 0;
+  /** Le categorie già usate per l'esercente, chieste insieme al movimento: aprendo il foglio ci sono già. */
+  private used$: Observable<UsedCategories | null> = of(null);
 
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('sheetDialog');
 
@@ -233,38 +244,74 @@ export class TransactionDetail implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.accounts().subscribe({ next: (accounts) => this.accounts.set(accounts) });
+    this.api.accounts().subscribe({
+      next: (accounts) => {
+        this.accounts.set(accounts);
+        this.accountsReady.set(true);
+      },
+      error: () => this.accountsReady.set(true),
+    });
     this.api.categories().subscribe({ next: (categories) => this.categories.set(categories) });
     // paramMap è un Observable: passando da un movimento all'altro (/movimenti/41 → /movimenti/42) la pagina
     // resta la stessa e cambia solo l'id.
     this.route.paramMap.subscribe((params) => {
-      this.proposal.set(null);
-      this.done.set(null);
-      this.showRaw.set(false);
-      this.editingNote.set(false);
-      this.load(Number(params.get('id')));
+      this.currentId = Number(params.get('id'));
+      this.load(
+        of(() => {
+          this.proposal.set(null);
+          this.done.set(null);
+          this.showRaw.set(false);
+          this.editingNote.set(false);
+        }),
+      );
     });
   }
 
-  private load(id: number): void {
+  /**
+   * Carica il movimento e lo mostra una volta sola, con tutto quello che cambia insieme a lui: la conferma di una
+   * correzione, la proposta per i movimenti simili... Una cosa alla volta, la scheda si spostava tre volte di seguito
+   * (docs/caricamento-senza-scatti.md).
+   *
+   * @param together$ dà la funzione da eseguire nel momento in cui il movimento si mostra
+   */
+  private load(together$: Observable<() => void> = of(() => undefined)): void {
+    const id = this.currentId;
+    const request = ++this.lastRequest;
     this.error.set(null);
-    this.api.transaction(id).subscribe({
-      next: (detail) => this.detail.set(detail),
-      error: (response) =>
-        this.error.set(
-          response.status === 404
-            ? $localize`Questo movimento non esiste più.`
-            : $localize`Impossibile caricare il movimento: il backend è avviato?`,
+    forkJoin({
+      together: together$,
+      loaded: this.api.transaction(id).pipe(
+        map((detail) => ({ detail, error: null as string | null })),
+        catchError((response) =>
+          of({
+            detail: null,
+            error:
+              response.status === 404
+                ? $localize`Questo movimento non esiste più.`
+                : $localize`Impossibile caricare il movimento: il backend è avviato?`,
+          }),
         ),
+      ),
+    }).subscribe(({ together, loaded }) => {
+      if (request !== this.lastRequest) {
+        return;
+      }
+      together();
+      this.error.set(loaded.error);
+      if (loaded.detail !== null) {
+        this.detail.set(loaded.detail);
+        this.used$ = this.api.usedCategories(id).pipe(
+          catchError(() => of(null)),
+          shareReplay(1),
+        );
+        this.used$.subscribe();
+      }
     });
   }
 
-  /** Dopo una correzione: ricarica il dettaglio e avvisa l'elenco. */
-  private refresh(): void {
-    const t = this.transaction();
-    if (t !== null) {
-      this.load(t.id);
-    }
+  /** Dopo una correzione: ricarica il dettaglio (vedi {@link load}) e avvisa l'elenco. */
+  private refresh(together$?: Observable<() => void>): void {
+    this.load(together$);
     this.changed.notify();
   }
 
@@ -273,10 +320,13 @@ export class TransactionDetail implements OnInit {
     if (t === null) {
       return;
     }
-    this.categorySearch.set('');
-    this.used.set(null);
-    this.sheet.set('category');
-    this.api.usedCategories(t.id).subscribe({ next: (used) => this.used.set(used) });
+    // Di solito la risposta c'è già, e il foglio si apre subito. Aprendolo prima di averla, il gruppo "Già usate"
+    // compariva in cima un attimo dopo e spingeva giù le categorie, anche sotto il dito.
+    this.used$.subscribe((used) => {
+      this.categorySearch.set('');
+      this.used.set(used);
+      this.sheet.set('category');
+    });
   }
 
   /**
@@ -293,17 +343,22 @@ export class TransactionDetail implements OnInit {
     const before = { id: t.categoryId, name: t.category ?? $localize`senza categoria` };
     this.api.correctCategory(t.id, categoryId).subscribe({
       next: () => {
-        this.refresh();
-        this.done.set({ text: $localize`Categoria cambiata in «${name}:name:».`, undo });
-        if (this.detail()?.merchant) {
-          this.api.similarTransactions(t.id, before.id).subscribe({
-            next: (movements) => {
-              if (movements.length > 0) {
-                this.proposal.set({ from: before.name, to: name, categoryId, movements });
-              }
-            },
-          });
-        }
+        // I simili sono un di più: se non arrivano, la categoria è comunque cambiata.
+        const similar$: Observable<Transaction[]> = this.detail()?.merchant
+          ? this.api.similarTransactions(t.id, before.id).pipe(catchError(() => of([])))
+          : of([]);
+        this.refresh(
+          similar$.pipe(
+            map((movements) => () => {
+              this.done.set({ text: $localize`Categoria cambiata in «${name}:name:».`, undo });
+              this.proposal.set(
+                movements.length > 0
+                  ? { from: before.name, to: name, categoryId, movements }
+                  : null,
+              );
+            }),
+          ),
+        );
       },
       error: (response) =>
         this.error.set(response.error?.detail ?? $localize`La categoria non è stata salvata.`),
@@ -320,13 +375,16 @@ export class TransactionDetail implements OnInit {
     const changes = p.movements.map((m) => ({ id: m.id, categoryId: p.categoryId }));
     this.api.changeCategories(changes).subscribe({
       next: (before) => {
-        this.proposal.set(null);
         const n = changes.length + 1;
-        this.done.set({
-          text: $localize`Spostati ${n}:n: movimenti in «${p.to}:to:».`,
-          undo: [...before, ...previous],
-        });
-        this.refresh();
+        this.refresh(
+          of(() => {
+            this.proposal.set(null);
+            this.done.set({
+              text: $localize`Spostati ${n}:n: movimenti in «${p.to}:to:».`,
+              undo: [...before, ...previous],
+            });
+          }),
+        );
       },
       error: (response) =>
         this.error.set(response.error?.detail ?? $localize`I movimenti non sono stati spostati.`),
@@ -350,9 +408,12 @@ export class TransactionDetail implements OnInit {
     }
     this.api.changeCategories(d.undo).subscribe({
       next: () => {
-        this.done.set(null);
-        this.proposal.set(null);
-        this.refresh();
+        this.refresh(
+          of(() => {
+            this.done.set(null);
+            this.proposal.set(null);
+          }),
+        );
       },
       error: () => this.error.set($localize`Non è stato possibile annullare.`),
     });
@@ -397,8 +458,7 @@ export class TransactionDetail implements OnInit {
     }
     this.api.changeNote(t.id, note.trim() === '' ? null : note).subscribe({
       next: () => {
-        this.editingNote.set(false);
-        this.refresh();
+        this.refresh(of(() => this.editingNote.set(false)));
       },
       error: (response) =>
         this.error.set(response.error?.detail ?? $localize`La nota non è stata salvata.`),

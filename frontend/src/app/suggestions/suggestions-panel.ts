@@ -1,9 +1,12 @@
 import { Component, DestroyRef, OnInit, computed, inject, output, signal } from '@angular/core';
+import { catchError, forkJoin, of } from 'rxjs';
 
 import { AiSuggestionsStatus, CategorySuggestion } from '../api/models';
 import { WalletApi } from '../api/wallet-api';
 import { plural } from '../text/plural';
 import { ReadablePipe } from '../text/readable';
+import { LatePanel } from '../ui/late-panel';
+import { LastSuggestions } from './last-suggestions';
 
 /** Ogni quanto chiedere lo stato mentre l'IA risponde. */
 const POLL_MS = 2000;
@@ -23,7 +26,7 @@ const POLL_MS = 2000;
  * finito, poi ricarica i suggerimenti. Quelli dell'IA hanno il segno "IA" e il nome del modello.
  */
 @Component({
-  imports: [ReadablePipe],
+  imports: [LatePanel, ReadablePipe],
   selector: 'app-suggestions-panel',
   templateUrl: './suggestions-panel.html',
 })
@@ -32,7 +35,10 @@ export class SuggestionsPanel implements OnInit {
 
   readonly accepted = output<void>();
 
-  protected readonly suggestions = signal<CategorySuggestion[]>([]);
+  private readonly last = inject(LastSuggestions);
+  protected readonly suggestions = this.last.suggestions;
+  /** I suggerimenti sono arrivati a pagina già aperta: il riquadro si apre piano (LatePanel). */
+  protected readonly late = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   /**
@@ -40,7 +46,9 @@ export class SuggestionsPanel implements OnInit {
    * clic non manda due richieste. Solo quelli: prima si disattivavano tutti, e sembravano premuti tutti insieme.
    */
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
-  protected readonly ai = signal<AiSuggestionsStatus | null>(null);
+  protected readonly ai = this.last.ai;
+  /** Il numero dell'ultima richiesta: conta solo la sua risposta. */
+  private lastRequest = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   /** Il riquadro si vede se ci sono suggerimenti, o se c'è qualcosa da chiedere all'IA. */
@@ -119,11 +127,16 @@ export class SuggestionsPanel implements OnInit {
     }
   }
 
+  /**
+   * Fatto. La conferma si mostra insieme all'elenco nuovo: prima la scritta spingeva giù il riquadro, e un attimo dopo
+   * il suggerimento spariva e tutto risaliva (docs/caricamento-senza-scatti.md).
+   */
   private done(suggestion: CategorySuggestion, message: string): void {
-    this.finish(suggestion);
-    this.error.set(null);
-    this.message.set(message);
-    this.load();
+    this.load(() => {
+      this.finish(suggestion);
+      this.error.set(null);
+      this.message.set(message);
+    });
   }
 
   private fail(
@@ -140,10 +153,30 @@ export class SuggestionsPanel implements OnInit {
     this.load();
   }
 
-  private load(): void {
+  /**
+   * Suggerimenti e stato dell'IA insieme: il riquadro cambia una volta sola.
+   *
+   * @param together quello che va mostrato nello stesso momento (la conferma di un'azione)
+   */
+  private load(together: () => void = () => undefined): void {
+    const request = ++this.lastRequest;
     // Se i suggerimenti non arrivano non mostriamo un errore: la pagina segnala già se il backend non risponde.
-    this.api.categorySuggestions().subscribe({ next: (list) => this.suggestions.set(list) });
-    this.loadAi();
+    forkJoin({
+      list: this.api.categorySuggestions().pipe(catchError(() => of(null))),
+      status: this.api.aiSuggestionsStatus().pipe(catchError(() => of(null))),
+    }).subscribe(({ list, status }) => {
+      together();
+      if (request !== this.lastRequest) {
+        return;
+      }
+      this.late.set(!this.visible());
+      if (list !== null) {
+        this.suggestions.set(list);
+      }
+      if (status !== null) {
+        this.showAi(status);
+      }
+    });
   }
 
   private loadAi(): void {
@@ -163,15 +196,14 @@ export class SuggestionsPanel implements OnInit {
       this.timer = setTimeout(() => this.loadAi(), POLL_MS);
     } else if (wasRunning && job && !job.error) {
       const unsure = job.done - job.found;
-      this.message.set(
+      const message =
         $localize`L'IA ha guardato ${plural(job.done, { one: $localize`1 esercente`, other: $localize`${job.done}:done: esercenti` })}:count:: ` +
-          plural(job.found, {
-            one: $localize`1 suggerimento`,
-            other: $localize`${job.found}:found: suggerimenti`,
-          }) +
-          (unsure > 0 ? $localize`, per ${unsure}:unsure: non sa.` : '.'),
-      );
-      this.api.categorySuggestions().subscribe({ next: (list) => this.suggestions.set(list) });
+        plural(job.found, {
+          one: $localize`1 suggerimento`,
+          other: $localize`${job.found}:found: suggerimenti`,
+        }) +
+        (unsure > 0 ? $localize`, per ${unsure}:unsure: non sa.` : '.');
+      this.load(() => this.message.set(message));
     }
   }
 }

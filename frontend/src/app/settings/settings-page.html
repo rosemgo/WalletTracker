@@ -175,8 +175,10 @@
         >.
       </p>
     }
-  } @else {
+  } @else if (versionFailed()) {
     <p i18n class="hint">Versione: il server non risponde.</p>
+  } @else {
+    <p i18n>Caricamento...</p>
   }
 
   <!-- Le versioni nuove (docs/50, parte J): il backend chiede a GitHub una volta al giorno. -->

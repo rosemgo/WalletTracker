@@ -2278,6 +2278,15 @@ ul.rows strong {
   animation: grow-x 0.9s var(--ease) both;
 }
 
+/* Una barra che resta sullo schermo e cambia valore (un altro mese) ci arriva piano, non di scatto: la crescita da zero
+   (grow-x) è solo per una barra nuova (docs/caricamento-senza-scatti.md). */
+.bar-line .fill,
+.group-row .fill,
+.meter-fill,
+.pace-fill {
+  transition: width 0.4s var(--ease);
+}
+
 .bar-line .secondary {
   min-width: 7.5rem;
   text-align: right;
