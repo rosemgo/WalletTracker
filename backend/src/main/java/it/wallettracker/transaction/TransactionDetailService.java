@@ -17,6 +17,8 @@ import it.wallettracker.category.CategoryService;
 import it.wallettracker.classification.ClassificationRule;
 import it.wallettracker.classification.ClassificationRuleRepository;
 import it.wallettracker.classification.ClassificationService;
+import it.wallettracker.merchant.MerchantGroups;
+import it.wallettracker.merchant.MerchantService;
 import it.wallettracker.message.ApiException;
 import it.wallettracker.subscription.MerchantKey;
 import it.wallettracker.suggestion.SuggestionService;
@@ -55,16 +57,19 @@ public class TransactionDetailService {
     private final ClassificationService classificationService;
     private final CategoryService categoryService;
     private final SuggestionService suggestionService;
+    private final MerchantService merchantService;
 
     public TransactionDetailService(BankTransactionRepository repository, AccountRepository accountRepository,
             ClassificationRuleRepository ruleRepository, ClassificationService classificationService,
-            CategoryService categoryService, SuggestionService suggestionService) {
+            CategoryService categoryService, SuggestionService suggestionService,
+            MerchantService merchantService) {
         this.repository = repository;
         this.accountRepository = accountRepository;
         this.ruleRepository = ruleRepository;
         this.classificationService = classificationService;
         this.categoryService = categoryService;
         this.suggestionService = suggestionService;
+        this.merchantService = merchantService;
     }
 
     /** Il dettaglio di un movimento; 404 se non esiste. */
@@ -168,24 +173,33 @@ public class TransactionDetailService {
     public record CategoryChange(Long id, Long categoryId) {
     }
 
+    /**
+     * Il riepilogo di "Lo stesso esercente": tutto il gruppo, come in Analisi (docs/esercenti-uniti.md). Solo le
+     * categorie si contano sulla chiave precisa: servono a dire se conviene una regola, che guarda il testo della banca.
+     */
     private Merchant merchant(BankTransaction transaction, String key, LocalDate from) {
         List<Set<String>> owners = owners();
+        MerchantGroups groups = merchantService.groups();
+        MerchantGroups.Merchant group = groups.of(transaction.getCounterparty(), transaction.getDescription());
         List<BankTransaction> same = repository.findSinceWithCategory(from).stream()
-                .filter(t -> key.equals(MerchantKey.of(t.getCounterparty(), t.getDescription(), owners)))
+                .filter(t -> {
+                    MerchantGroups.Merchant other = groups.of(t.getCounterparty(), t.getDescription());
+                    return other != null && other.key().equals(group.key());
+                })
                 .sorted(Comparator.comparing(BankTransaction::getBookingDate).thenComparing(BankTransaction::getId)
                         .reversed())
                 .toList();
         BigDecimal total = same.stream().map(BankTransaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        long categories = same.stream().map(TransactionDetailService::categoryIdOf).filter(Objects::nonNull)
+        long categories = same.stream()
+                .filter(t -> key.equals(MerchantKey.of(t.getCounterparty(), t.getDescription(), owners)))
+                .map(TransactionDetailService::categoryIdOf).filter(Objects::nonNull)
                 .distinct().count();
         List<TransactionDto> recent = same.stream()
                 .filter(t -> !t.getId().equals(transaction.getId()))
                 .limit(RECENT)
                 .map(TransactionDto::from)
                 .toList();
-        return new Merchant(key,
-                MerchantKey.merchantText(transaction.getCounterparty(), transaction.getDescription(), owners),
-                same.size(), total, (int) categories, recent);
+        return new Merchant(group.key(), group.name(), same.size(), total, (int) categories, recent);
     }
 
     private static Origin origin(BankTransaction transaction) {

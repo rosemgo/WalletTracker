@@ -9,7 +9,7 @@ import { MoneyPipe } from '../privacy/money.pipe';
 import { PrivacyStore } from '../privacy/privacy-store';
 import { capitalized, formatLocalDate } from '../text/dates';
 import { plural } from '../text/plural';
-import { merchantSearch } from '../transactions/merchant-search';
+import { ReadablePipe } from '../text/readable';
 import { BarChart } from './bar-chart';
 
 /** Sotto questa differenza (in euro) si è "in linea con il solito", come nel Riepilogo. */
@@ -24,7 +24,7 @@ const MONTH_INITIALS = ['G', 'F', 'M', 'A', 'M', 'G', 'L', 'A', 'S', 'O', 'N', '
  */
 @Component({
   selector: 'app-category-page',
-  imports: [BarChart, MoneyPipe, RouterLink],
+  imports: [BarChart, MoneyPipe, ReadablePipe, RouterLink],
   templateUrl: './category-page.html',
 })
 export class CategoryPage implements OnInit {
@@ -221,7 +221,8 @@ export class CategoryPage implements OnInit {
       to: o.day,
     };
     if (m.key) {
-      query['text'] = merchantSearch(m.key);
+      query['merchant'] = m.key;
+      query['merchantName'] = (m.name ?? m.key).slice(0, 100);
     }
     return query;
   }

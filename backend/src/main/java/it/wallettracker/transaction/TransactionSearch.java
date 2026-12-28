@@ -60,8 +60,10 @@ public final class TransactionSearch {
     /**
      * La condizione dell'elenco: i filtri accesi, e ogni parola della ricerca. I movimenti escono dal più recente
      * (l'ordine è nella richiesta di pagina, vedi TransactionService).
+     *
+     * @param merchantIds i movimenti dell'esercente scelto, già trovati (MerchantService.movementsOf); null = tutti
      */
-    static Specification<BankTransaction> of(TransactionFilter filter, List<String> words) {
+    static Specification<BankTransaction> of(TransactionFilter filter, List<String> words, List<Long> merchantIds) {
         return (root, query, cb) -> {
             // La categoria serve due volte: per mostrarne il nome (caricata insieme al movimento, senza una query in
             // più per ognuno: il problema N+1, docs/09) e per cercarci dentro. Nella query di conteggio delle pagine
@@ -96,6 +98,10 @@ public final class TransactionSearch {
             }
             if (filter.to() != null) {
                 conditions.add(cb.lessThanOrEqualTo(root.get("bookingDate"), filter.to()));
+            }
+            if (merchantIds != null) {
+                // Nessun movimento di quell'esercente: una condizione sempre falsa ("IN ()" non è SQL valido).
+                conditions.add(merchantIds.isEmpty() ? cb.disjunction() : root.get("id").in(merchantIds));
             }
             for (String word : words) {
                 conditions.add(wordAnywhere(cb, word, List.of(root.get("description"), root.get("counterparty"),

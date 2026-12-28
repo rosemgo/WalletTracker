@@ -3013,6 +3013,66 @@
       "it": " Serve una volta sola per ogni conto. Il motivo: la tua applicazione Enable Banking è in {$START_TAG_STRONG}modalità ristretta{$CLOSE_TAG_STRONG} (gratuita, per uso personale) e passa all'app solo i conti della sua lista; gli altri li toglie, anche se la banca li ha autorizzati. ",
       "en": "It is needed only once for each account. The reason: your Enable Banking application is in {$START_TAG_STRONG}restricted mode{$CLOSE_TAG_STRONG} (free, for personal use) and passes to the app only the accounts in its list; it removes the others, even if the bank authorised them."
     },
+    "8082306092649269187": {
+      "it": " Unisci o separa esercenti\n",
+      "en": " Join or split merchants\n"
+    },
+    "145878132662787436": {
+      "it": "Chiudi",
+      "en": "Close"
+    },
+    "8635074996035476762": {
+      "it": " I loro movimenti si conteranno insieme, anche quelli futuri, con il nome che scegli qui. Le categorie non cambiano. ",
+      "en": " Their transactions will be counted together, future ones too, under the name you choose here. The categories do not change. "
+    },
+    "7838385576284044061": {
+      "it": "Cerca un esercente",
+      "en": "Search for a merchant"
+    },
+    "5072287918980527940": {
+      "it": "Già uniti",
+      "en": "Already joined"
+    },
+    "4168788947303311751": {
+      "it": "Separa",
+      "en": "Split"
+    },
+    "1785234757873287513": {
+      "it": "Nessun altro esercente con questo nome.",
+      "en": "No other merchant with this name."
+    },
+    "6898048027845297911": {
+      "it": "Unisci «{$name}» con…",
+      "en": "Join «{$name}» with…"
+    },
+    "8257609905315094274": {
+      "it": "Nomi che si somigliano",
+      "en": "Similar names"
+    },
+    "3198312923639891828": {
+      "it": "Tutti gli esercenti",
+      "en": "All merchants"
+    },
+    "15538009658089931": {
+      "it": "{$count} movimenti",
+      "en": "{$count} transactions"
+    },
+    "3432509882973314986": {
+      "it": "Impossibile caricare gli esercenti: il backend è avviato?",
+      "en": "The merchants could not be loaded: is the backend running?"
+    },
+    "5166214099752089947": {
+      "it": "«{$name}» ora si conta con «{$other}».",
+      "en": "«{$name}» is now counted with «{$other}»."
+    },
+    "4129089369473124978": {
+      "it": "«{$name}» è di nuovo un esercente a sé.",
+      "en": "«{$name}» is a separate merchant again."
+    },
+    "5871478737770184837": {
+      "it": "Non è stato possibile: riprova.",
+      "en": "It was not possible: try again."
+    },
     "3950058997524312698": {
       "it": "Abbonamenti",
       "en": "Subscriptions"
@@ -4168,10 +4228,6 @@
     "3878159577877100855": {
       "it": "{VAR_SELECT, select, true {Conta come} other {Scegli una categoria}}",
       "en": "{VAR_SELECT, select, true {Counts as} other {Choose a category}}"
-    },
-    "145878132662787436": {
-      "it": "Chiudi",
-      "en": "Close"
     },
     "3260847645511487547": {
       "it": "Cerca una categoria",

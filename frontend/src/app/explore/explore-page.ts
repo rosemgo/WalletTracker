@@ -15,7 +15,6 @@ import {
 } from '../api/models';
 import { WalletApi } from '../api/wallet-api';
 import { plural } from '../text/plural';
-import { merchantSearch } from '../transactions/merchant-search';
 import { MoneyPipe } from '../privacy/money.pipe';
 import { PrivacyStore } from '../privacy/privacy-store';
 import { ReadablePipe } from '../text/readable';
@@ -279,7 +278,12 @@ export class ExplorePage implements OnInit {
     }
     const key = row.group.key;
     if (v.by === 'MERCHANT' && key) {
-      query['text'] = merchantSearch(key);
+      // Il gruppo contato qui, non una ricerca del suo nome: i movimenti sono esattamente quelli della riga.
+      query['merchant'] = key;
+      query['merchantName'] = row.name.slice(0, 100);
+      if (v.category !== null) {
+        query['categoryId'] = String(v.category.id);
+      }
     } else if (v.by === 'ACCOUNT' && key) {
       query['accountId'] = key;
     } else if (row.group.categoryId !== null) {

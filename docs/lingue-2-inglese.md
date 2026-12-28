@@ -84,7 +84,7 @@ I testi sono marcati nel codice: attributo `i18n` nei template, `` $localize`...
 elencare tutti e dà a ognuno un identificativo, calcolato dal testo.
 
 `frontend/src/locale/en.json` ha, per ogni identificativo, la frase italiana (`it`, solo per chi traduce) e la
-traduzione (`en`). Oggi sono **1082 testi**.
+traduzione (`en`). Oggi sono **1121 testi**.
 
 ```bash
 npm run i18n

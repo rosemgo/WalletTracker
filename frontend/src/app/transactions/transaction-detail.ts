@@ -9,7 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable, catchError, forkJoin, map, of, shareReplay } from 'rxjs';
+import { Observable, catchError, defer, forkJoin, map, of, shareReplay } from 'rxjs';
 
 import { WITHOUT_CATEGORY, categoryGroups, kindOf, needsCategory } from '../api/category-groups';
 import { TYPES, TYPE_LABELS } from '../api/labels';
@@ -24,15 +24,14 @@ import {
   UsedCategories,
 } from '../api/models';
 import { WalletApi } from '../api/wallet-api';
+import { MerchantChange, MerchantUnion } from '../merchants/merchant-union';
 import { MoneyPipe } from '../privacy/money.pipe';
 import { nameOf } from './day-groups';
-import { merchantSearch } from './merchant-search';
-
-export { MAX_SEARCH_WORDS, merchantSearch } from './merchant-search';
-import { TransactionsChanged } from './transactions-changed';
+import { Renamed, TransactionsChanged } from './transactions-changed';
 import { AccountsStore, shortAccountName } from '../accounts/accounts-store';
 import { Avatar } from './avatar';
 import { LocalDatePipe } from '../text/dates';
+import { readable } from '../text/readable';
 import { UpperFirstPipe } from '../text/upper-first.pipe';
 
 /** Che effetto ha ogni tipo sui totali: la riga sotto il nome, nel foglio "Conta come". */
@@ -69,7 +68,9 @@ interface SimilarProposal {
 /** Una correzione fatta, con quello che serve per annullarla. */
 interface Done {
   text: string;
-  undo: CategoryChange[];
+  undo: Observable<unknown> | null; // null: niente da annullare con un tocco
+  changes: CategoryChange[]; // le categorie di prima, per aggiungerci quelle dei simili
+  renamed?: Renamed; // annullando un'unione: l'esercente che torna quello di prima
 }
 
 /**
@@ -79,7 +80,7 @@ interface Done {
  */
 @Component({
   selector: 'app-transaction-detail',
-  imports: [Avatar, LocalDatePipe, MoneyPipe, RouterLink, UpperFirstPipe],
+  imports: [Avatar, LocalDatePipe, MerchantUnion, MoneyPipe, RouterLink, UpperFirstPipe],
   templateUrl: './transaction-detail.html',
 })
 export class TransactionDetail implements OnInit {
@@ -310,9 +311,9 @@ export class TransactionDetail implements OnInit {
   }
 
   /** Dopo una correzione: ricarica il dettaglio (vedi {@link load}) e avvisa l'elenco. */
-  private refresh(together$?: Observable<() => void>): void {
+  private refresh(together$?: Observable<() => void>, renamed: Renamed | null = null): void {
     this.load(together$);
-    this.changed.notify();
+    this.changed.notify(renamed);
   }
 
   openCategories(): void {
@@ -350,7 +351,9 @@ export class TransactionDetail implements OnInit {
         this.refresh(
           similar$.pipe(
             map((movements) => () => {
-              this.done.set({ text: $localize`Categoria cambiata in «${name}:name:».`, undo });
+              this.done.set(
+                this.categoriesDone($localize`Categoria cambiata in «${name}:name:».`, undo),
+              );
               this.proposal.set(
                 movements.length > 0
                   ? { from: before.name, to: name, categoryId, movements }
@@ -368,7 +371,7 @@ export class TransactionDetail implements OnInit {
   /** "Sposta anche quelli". */
   moveSimilar(): void {
     const p = this.proposal();
-    const previous = this.done()?.undo ?? [];
+    const previous = this.done()?.changes ?? [];
     if (p === null) {
       return;
     }
@@ -379,10 +382,12 @@ export class TransactionDetail implements OnInit {
         this.refresh(
           of(() => {
             this.proposal.set(null);
-            this.done.set({
-              text: $localize`Spostati ${n}:n: movimenti in «${p.to}:to:».`,
-              undo: [...before, ...previous],
-            });
+            this.done.set(
+              this.categoriesDone($localize`Spostati ${n}:n: movimenti in «${p.to}:to:».`, [
+                ...before,
+                ...previous,
+              ]),
+            );
           }),
         );
       },
@@ -400,19 +405,43 @@ export class TransactionDetail implements OnInit {
     }
   }
 
-  /** "Annulla": rimette le scelte di prima, a tutti i movimenti toccati. */
-  undo(): void {
-    const d = this.done();
-    if (d === null) {
+  private categoriesDone(text: string, changes: CategoryChange[]): Done {
+    return { text, changes, undo: defer(() => this.api.changeCategories(changes)) };
+  }
+
+  /** L'esercente è stato unito a un altro, o separato: il riepilogo nuovo e la conferma arrivano insieme. */
+  onUnited(change: MerchantChange): void {
+    const before = this.detail()?.merchant;
+    if (!before) {
       return;
     }
-    this.api.changeCategories(d.undo).subscribe({
+    const back: Renamed = {
+      from: change.merchant.key,
+      to: { key: before.key, name: before.name },
+    };
+    this.refresh(
+      of(() => {
+        this.proposal.set(null);
+        this.done.set({ text: change.text, undo: change.undo, changes: [], renamed: back });
+      }),
+      { from: before.key, to: change.merchant },
+    );
+  }
+
+  /** "Annulla": rimette le scelte di prima, a tutti i movimenti toccati; o separa gli esercenti appena uniti. */
+  undo(): void {
+    const done = this.done();
+    if (!done?.undo) {
+      return;
+    }
+    done.undo.subscribe({
       next: () => {
         this.refresh(
           of(() => {
             this.done.set(null);
             this.proposal.set(null);
           }),
+          done.renamed,
         );
       },
       error: () => this.error.set($localize`Non è stato possibile annullare.`),
@@ -465,14 +494,23 @@ export class TransactionDetail implements OnInit {
     });
   }
 
-  /** "Tutti i movimenti di …": l'elenco cerca le parole dell'esercente (al massimo 10: merchantSearch). */
-  searchMerchant(): void {
-    const key = this.detail()?.merchant?.key;
-    if (key) {
-      this.changed.searchFor(merchantSearch(key));
-      this.router.navigate(['/movimenti']);
+  /** "Tutti i movimenti di questo esercente": l'elenco mostra il suo gruppo, senza altri filtri. */
+  showMerchant(): void {
+    const merchant = this.detail()?.merchant;
+    if (merchant) {
+      this.changed.showMerchant({ key: merchant.key, name: merchant.name });
+      this.router.navigate(['/movimenti'], {
+        queryParams: { merchant: merchant.key, merchantName: merchant.name.slice(0, 100) },
+      });
     }
   }
+
+  /** Il nome del gruppo, quando non è già quello scritto in cima alla scheda: "Amazon" per "Amazon* AI9hx0y25". */
+  protected readonly groupName = computed(() => {
+    const d = this.detail();
+    const name = readable(d?.merchant?.name ?? '');
+    return d === null || name === nameOf(d.transaction) ? '' : name;
+  });
 
   /** Il foglio si è chiuso da solo (Esc, o un clic fuori): il signal si allinea. */
   onSheetClosed(): void {

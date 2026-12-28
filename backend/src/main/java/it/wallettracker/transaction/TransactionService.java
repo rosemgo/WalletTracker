@@ -5,6 +5,7 @@ import java.util.regex.Pattern;
 
 import it.wallettracker.category.CategoryService;
 import it.wallettracker.classification.ClassificationService;
+import it.wallettracker.merchant.MerchantService;
 import it.wallettracker.message.ApiException;
 import it.wallettracker.web.NotFoundException;
 import org.springframework.data.domain.Page;
@@ -33,12 +34,14 @@ public class TransactionService {
     private final BankTransactionRepository repository;
     private final ClassificationService classificationService;
     private final CategoryService categoryService;
+    private final MerchantService merchantService;
 
     public TransactionService(BankTransactionRepository repository, ClassificationService classificationService,
-            CategoryService categoryService) {
+            CategoryService categoryService, MerchantService merchantService) {
         this.repository = repository;
         this.classificationService = classificationService;
         this.categoryService = categoryService;
+        this.merchantService = merchantService;
     }
 
     /**
@@ -63,12 +66,19 @@ public class TransactionService {
             // messaggio: Troppe parole da cercare: al massimo {0}.
             throw new ApiException(HttpStatus.BAD_REQUEST, "search.too-many-words", TransactionSearch.MAX_WORDS);
         }
+        String merchant = filter.merchant() == null ? "" : filter.merchant().strip();
+        if (merchant.length() > MAX_SEARCH_LENGTH) {
+            // messaggio: Il testo da cercare è troppo lungo: al massimo {0} caratteri.
+            throw new ApiException(HttpStatus.BAD_REQUEST, "search.text-too-long", MAX_SEARCH_LENGTH);
+        }
+        List<Long> merchantIds = merchant.isEmpty() ? null
+                : merchantService.movementsOf(merchant, filter.from(), filter.to());
         // PageRequest dice a Spring Data quale pagina vogliamo e in che ordine (dal più recente; a parità di giorno,
         // dall'ultimo arrivato). Spring aggiunge da solo ORDER BY, LIMIT e OFFSET alla query, e fa una seconda query
         // (COUNT) per sapere quanti movimenti ci sono in tutto.
         PageRequest pageRequest = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
                 Sort.by(Sort.Order.desc("bookingDate"), Sort.Order.desc("id")));
-        Page<BankTransaction> result = repository.findAll(TransactionSearch.of(filter, words), pageRequest);
+        Page<BankTransaction> result = repository.findAll(TransactionSearch.of(filter, words, merchantIds), pageRequest);
         return new TransactionPageDto(
                 result.getContent().stream().map(TransactionDto::from).toList(),
                 result.getNumber(),

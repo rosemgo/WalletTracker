@@ -35,7 +35,7 @@ final class Explorer {
      * Un movimento, con quello che serve all'esploratore. {@code amount} ha il segno del database (spese negative).
      *
      * @param categoryId   null = senza categoria
-     * @param merchantKey  la chiave dell'esercente (null se il movimento non ha testo)
+     * @param merchantKey  la chiave dell'esercente, già raggruppato (MerchantGroups); null se il movimento non ha testo
      */
     record Movement(LocalDate day, BigDecimal amount, TransactionType type, Long categoryId, String category,
             Long accountId, String account, String merchantKey, String merchantName) {

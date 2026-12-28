@@ -163,7 +163,7 @@ class ExploreServiceTest {
         // Una settimana non è un mese: niente solito. Per esercente, e con una categoria scelta.
         Groups week = exploreService.groups(Metric.EXPENSES, LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 11),
                 By.MERCHANT, null, null, TODAY);
-        assertThat(week.groups()).extracting(Group::name).containsExactly("ESSELUNGA MILANO", "PIZZERIA DA GINO");
+        assertThat(week.groups()).extracting(Group::name).containsExactly("Esselunga", "PIZZERIA DA GINO");
         assertThat(week.groups().getFirst().usual()).isNull();
 
         // Il netto: le entrate e le spese in due elenchi.
@@ -190,7 +190,7 @@ class ExploreServiceTest {
         assertThat(overview.months().getLast()).isEqualTo(new MonthValue(YearMonth.of(2026, 10),
                 new BigDecimal("120.00")));
         assertThat(overview.merchants()).singleElement().satisfies(m -> {
-            assertThat(m.name()).isEqualTo("ESSELUNGA MILANO");
+            assertThat(m.name()).isEqualTo("Esselunga"); // il nome comune (docs/esercenti-uniti.md)
             assertThat(m.movements()).isEqualTo(1);
         });
         assertThat(overview.budget()).isNotNull();

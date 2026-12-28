@@ -241,6 +241,30 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
     List<BankTransaction> findSinceWithCategory(@Param("from") LocalDate from);
 
     /**
+     * I testi dei movimenti di un periodo (giorni inclusi), per riconoscere l'esercente (docs/esercenti-uniti.md): una
+     * proiezione, senza i dati originali della banca, che qui non servono e pesano.
+     */
+    @Query("SELECT t.id AS id, t.counterparty AS counterparty, t.description AS description FROM BankTransaction t"
+            + " WHERE t.bookingDate >= :from AND t.bookingDate <= :to")
+    List<MerchantText> findMerchantTexts(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** I testi di tutte le spese e le entrate, dalla più recente (vedi {@link #findMerchantTexts}). */
+    @Query("SELECT t.id AS id, t.counterparty AS counterparty, t.description AS description FROM BankTransaction t"
+            + " WHERE t.type IN (it.wallettracker.transaction.TransactionType.EXPENSE,"
+            + " it.wallettracker.transaction.TransactionType.INCOME)"
+            + " ORDER BY t.bookingDate DESC, t.id DESC")
+    List<MerchantText> findSpendingMerchantTexts();
+
+    /** Una riga di {@link #findMerchantTexts}. */
+    interface MerchantText {
+        Long getId();
+
+        String getCounterparty();
+
+        String getDescription();
+    }
+
+    /**
      * Le spese e le entrate di un periodo (giorni inclusi), con categoria e conto già caricati: Analisi (docs/38) le
      * raggruppa per categoria, esercente o conto. JOIN FETCH: niente query per ogni movimento.
      */

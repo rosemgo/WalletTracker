@@ -198,6 +198,7 @@ export interface TransactionFilter {
   to: string | null; // al giorno, incluso
   text: string; // la ricerca: causale, controparte, categoria o importo ("12,99"); vuoto = nessun filtro
   categoryId?: number | null; // solo i movimenti di questa categoria
+  merchant?: string | null; // solo i movimenti di questo esercente: la chiave del suo gruppo, come in Analisi
   page: number;
   size: number;
 }
@@ -648,11 +649,11 @@ export interface TransactionDetail {
   categoryOrigin: CategoryOrigin;
   ruleName: string | null; // la regola che ha deciso, se è stata una regola
   merchant: {
-    key: string;
-    name: string;
+    key: string; // la chiave del suo gruppo, per l'elenco dei suoi movimenti
+    name: string; // il nome del gruppo: "Amazon", o il testo della banca
     movements: number; // nell'ultimo anno, questo compreso
     total: number;
-    categories: number; // in quante categorie diverse
+    categories: number; // in quante categorie diverse quelli con lo stesso testo di questo
     recent: Transaction[]; // gli altri, dal più recente
   } | null;
   suggestion: {
@@ -661,6 +662,31 @@ export interface TransactionDetail {
     category: string;
     model: string | null;
   } | null;
+}
+
+/** Un esercente, o un gruppo di esercenti uniti (docs/esercenti-uniti.md): la chiave e il nome da mostrare. */
+export interface MerchantRef {
+  key: string;
+  name: string;
+}
+
+/** Un esercente fra cui scegliere, con i movimenti di tutta la storia. */
+export interface MerchantItem extends MerchantRef {
+  movements: number;
+}
+
+/** Un'unione fatta dall'utente: l'esercente `name` si conta nel gruppo `groupKey`. */
+export interface MerchantUnion {
+  id: number;
+  groupKey: string;
+  name: string;
+  intoName: string;
+}
+
+/** GET /api/merchants */
+export interface Merchants {
+  merchants: MerchantItem[];
+  unions: MerchantUnion[];
 }
 
 /** Una scelta di categoria in blocco (PUT /api/transactions/manual-categories). */

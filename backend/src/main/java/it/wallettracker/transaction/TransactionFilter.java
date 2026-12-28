@@ -13,7 +13,9 @@ import java.time.LocalDate;
  * @param text          il testo cercato: nella causale, nella controparte, nel nome della categoria, oppure un
  *                      importo ("12,99")
  * @param categoryId    solo i movimenti di questa categoria (docs/38: "Vedi i movimenti" di una categoria)
+ * @param merchant      solo i movimenti di questo esercente: la chiave del suo gruppo (docs/esercenti-uniti.md), quella
+ *                      di Analisi. Sono gli stessi movimenti contati lì, cosa che una ricerca di testo non garantisce
  */
 public record TransactionFilter(Long accountId, TransactionType type, boolean uncategorized, LocalDate from,
-        LocalDate to, String text, Long categoryId) {
+        LocalDate to, String text, Long categoryId, String merchant) {
 }

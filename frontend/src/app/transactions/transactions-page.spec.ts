@@ -87,6 +87,16 @@ describe('TransactionsPage', () => {
       categorySuggestions: () => of([]),
       categories: () =>
         of([{ id: 5, name: 'Shopping', kind: 'EXPENSE', builtin: true, uses: 1 } as Category]),
+      merchants: () =>
+        of({
+          merchants: [
+            { key: 'BAR SPORT', name: 'BAR SPORT', movements: 2 },
+            { key: 'CHIOSCO', name: 'CHIOSCO', movements: 1 },
+          ],
+          unions: [],
+        }),
+      uniteMerchants: (_key: string, intoKey: string) => of({ id: 1, key: intoKey, name: intoKey }),
+      separateMerchants: () => of(undefined),
       aiSuggestionsStatus: () => of({ enabled: false, model: 'gemma3:4b', toAsk: 0, job: null }),
     };
     TestBed.configureTestingModule({
@@ -307,7 +317,7 @@ describe('TransactionsPage', () => {
     expect(requests[0].type).toBeNull();
   });
 
-  it('reloads the loaded movements when the detail changes something, and searches when asked', async () => {
+  it('reloads the loaded movements when the detail changes something', async () => {
     items = Array.from({ length: 70 }, (_, i) => movement(i + 1));
     const { fixture, page } = await render();
     (page.querySelector('button.more') as HTMLButtonElement).click();
@@ -316,11 +326,79 @@ describe('TransactionsPage', () => {
     TestBed.inject(TransactionsChanged).notify();
     await fixture.whenStable();
     expect(requests.at(-1)).toMatchObject({ page: 0, size: 70 }); // tutti quelli già caricati
+  });
 
-    TestBed.inject(TransactionsChanged).searchFor('amazon');
+  it('all the movements of a merchant, asked by the detail: only it, without the other filters', async () => {
+    routeParams = { type: 'EXPENSE', categoryId: '5', from: '2026-09-01', to: '2026-09-30' };
+    const { fixture, page } = await render();
+
+    TestBed.inject(TransactionsChanged).showMerchant({ key: 'AMAZON', name: 'Amazon' });
     await fixture.whenStable();
-    expect(requests.at(-1)).toMatchObject({ text: 'amazon', page: 0, size: 50 });
-    expect((page.querySelector('input[type="search"]') as HTMLInputElement).value).toBe('amazon');
+    expect(requests.at(-1)).toEqual({
+      accountId: null,
+      type: null,
+      uncategorized: false,
+      from: null,
+      to: null,
+      text: '',
+      categoryId: null,
+      merchant: 'AMAZON',
+      page: 0,
+      size: 50,
+    });
+    expect(pill(page, 'Amazon ✕')).toBeDefined();
+  });
+
+  it('a merchant in the address (from Analysis) is a pill that can be removed', async () => {
+    routeParams = { merchant: 'BAR SPORT', merchantName: 'BAR SPORT' };
+    const { fixture, page } = await render();
+    expect(requests[0]).toMatchObject({ merchant: 'BAR SPORT', text: '' });
+    expect(page.querySelector('app-merchant-union')).not.toBeNull();
+
+    pill(page, 'Bar Sport ✕').click();
+    await fixture.whenStable();
+    expect(requests.at(-1)).toMatchObject({ merchant: null, page: 0 });
+    expect(page.querySelector('app-merchant-union')).toBeNull();
+  });
+
+  it('a merchant united from the list takes the new name, and undo brings back the old one', async () => {
+    routeParams = { merchant: 'BAR SPORT', merchantName: 'BAR SPORT' };
+    const { fixture, page } = await render();
+    const button = (text: string) =>
+      Array.from(page.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.trim().startsWith(text),
+      )!;
+    button('Unisci o separa esercenti').click();
+    await fixture.whenStable();
+    button('Chiosco').click();
+    await fixture.whenStable();
+
+    expect(requests.at(-1)).toMatchObject({ merchant: 'CHIOSCO', page: 0 });
+    expect(pill(page, 'Chiosco ✕')).toBeDefined();
+    expect(page.querySelector('.done')?.textContent).toContain(
+      '«Bar Sport» ora si conta con «Chiosco».',
+    );
+
+    button('Annulla').click();
+    await fixture.whenStable();
+    expect(requests.at(-1)).toMatchObject({ merchant: 'BAR SPORT', page: 0 });
+    expect(pill(page, 'Bar Sport ✕')).toBeDefined();
+    expect(page.querySelector('.done')).toBeNull();
+  });
+
+  it('follows a merchant united from the detail, only if it is the one shown', async () => {
+    routeParams = { merchant: 'BAR SPORT', merchantName: 'BAR SPORT' };
+    const { fixture, page } = await render();
+    const changed = TestBed.inject(TransactionsChanged);
+
+    changed.notify({ from: 'ALTRO', to: { key: 'CHIOSCO', name: 'Chiosco' } });
+    await fixture.whenStable();
+    expect(requests.at(-1)).toMatchObject({ merchant: 'BAR SPORT' });
+
+    changed.notify({ from: 'BAR SPORT', to: { key: 'CHIOSCO', name: 'Chiosco' } });
+    await fixture.whenStable();
+    expect(requests.at(-1)).toMatchObject({ merchant: 'CHIOSCO' });
+    expect(pill(page, 'Chiosco ✕')).toBeDefined();
   });
 
   it('a category in the address (from the page of a category) is a pill that can be removed', async () => {

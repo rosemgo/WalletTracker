@@ -96,7 +96,8 @@ veri (61 per agosto e settembre) evita di contare un "mese medio" di 30 giorni.
 
 **I gruppi** (`Explorer.groups`): i movimenti del periodo in una mappa "chiave → movimenti" (`LinkedHashMap`),
 con la chiave scelta da una funzione (`Function<Movement, Object>`): l'id della categoria, la chiave dell'esercente
-(`MerchantKey`, `docs/22`) o l'id del conto. Il nome di un esercente è quello del suo movimento più recente. Per le
+(il suo nome comune: `docs/esercenti-uniti.md`) o l'id del conto. Il nome di un esercente è quello della catena, o
+quello del suo movimento più recente. Per le
 categorie di un mese, ogni gruppo ha il **solito allo stesso giorno** (`usualUpTo`): il 15 ottobre si confronta con
 quanto si spendeva di solito entro il 15.
 

@@ -12,13 +12,11 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-import it.wallettracker.account.AccountRepository;
 import it.wallettracker.budget.BudgetDto;
 import it.wallettracker.budget.BudgetService;
 import it.wallettracker.category.Category;
 import it.wallettracker.category.CategoryKind;
 import it.wallettracker.category.CategoryRepository;
-import it.wallettracker.classification.ClassificationService;
 import it.wallettracker.explore.ExploreDtos.Bar;
 import it.wallettracker.explore.ExploreDtos.By;
 import it.wallettracker.explore.ExploreDtos.CategoryOverview;
@@ -28,9 +26,11 @@ import it.wallettracker.explore.ExploreDtos.MonthValue;
 import it.wallettracker.explore.ExploreDtos.Period;
 import it.wallettracker.explore.ExploreDtos.Series;
 import it.wallettracker.explore.Explorer.Movement;
+import it.wallettracker.merchant.MerchantGroups;
+import it.wallettracker.merchant.MerchantGroups.Merchant;
+import it.wallettracker.merchant.MerchantService;
 import it.wallettracker.message.ApiException;
 import it.wallettracker.overview.MonthCurves;
-import it.wallettracker.subscription.MerchantKey;
 import it.wallettracker.transaction.BankTransaction;
 import it.wallettracker.transaction.BankTransactionRepository;
 import it.wallettracker.transaction.TransactionType;
@@ -59,16 +59,16 @@ public class ExploreService {
     private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
 
     private final BankTransactionRepository repository;
-    private final AccountRepository accountRepository;
     private final CategoryRepository categoryRepository;
     private final BudgetService budgetService;
+    private final MerchantService merchantService;
 
-    public ExploreService(BankTransactionRepository repository, AccountRepository accountRepository,
-            CategoryRepository categoryRepository, BudgetService budgetService) {
+    public ExploreService(BankTransactionRepository repository, CategoryRepository categoryRepository,
+            BudgetService budgetService, MerchantService merchantService) {
         this.repository = repository;
-        this.accountRepository = accountRepository;
         this.categoryRepository = categoryRepository;
         this.budgetService = budgetService;
+        this.merchantService = merchantService;
     }
 
     /** Le barre del periodo che finisce il giorno {@code end}, con la media di solito per barra. */
@@ -173,18 +173,17 @@ public class ExploreService {
         List<BankTransaction> transactions = repository.findMovementsBetween(from, to);
         String chosen = currency != null ? currency.toUpperCase(Locale.ROOT) : mainCurrency(transactions);
         Set<String> currencies = new TreeSet<>();
-        List<Set<String>> owners = ClassificationService.ownerNames(accountRepository.findAll());
+        MerchantGroups merchants = merchantService.groups();
         List<Movement> movements = new ArrayList<>();
         for (BankTransaction t : transactions) {
             currencies.add(t.getCurrency());
             if (t.getCurrency().equals(chosen)) {
-                String key = MerchantKey.of(t.getCounterparty(), t.getDescription(), owners);
+                Merchant merchant = merchants.of(t.getCounterparty(), t.getDescription());
                 movements.add(new Movement(t.getBookingDate(), t.getAmount(), t.getType(),
                         t.getCategory() == null ? null : t.getCategory().getId(),
                         t.getCategory() == null ? null : t.getCategory().getName(),
-                        t.getAccount().getId(), t.getAccount().label(), key,
-                        key == null ? null : MerchantKey.merchantText(t.getCounterparty(), t.getDescription(), owners)
-                                .replaceAll("\\s+", " ").trim()));
+                        t.getAccount().getId(), t.getAccount().label(),
+                        merchant == null ? null : merchant.key(), merchant == null ? null : merchant.name()));
             }
         }
         return new Loaded(movements, chosen, new ArrayList<>(currencies));

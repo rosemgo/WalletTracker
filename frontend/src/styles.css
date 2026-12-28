@@ -2984,6 +2984,20 @@ pre.raw {
   overflow-wrap: anywhere;
 }
 
+/* "Unisci o separa esercenti": sotto le pillole di Movimenti e nella scheda, su una riga sua, facile da toccare. */
+app-merchant-union {
+  display: block;
+}
+
+button.link.merchant-union {
+  padding: 8px 0;
+}
+
+.sheet button.choice .separate {
+  color: var(--acc);
+  font-weight: 600;
+}
+
 /* Il foglio di scelta (<dialog>): sul telefono sale dal basso, sul PC sta al centro. */
 dialog.sheet {
   box-sizing: border-box;

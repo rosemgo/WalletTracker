@@ -35,6 +35,17 @@
           {{ c.name }} ✕
         </button>
       }
+      @if (merchant()) {
+        <button
+          type="button"
+          class="pill on"
+          (click)="clearMerchant()"
+          aria-label="Togli il filtro {{ merchantLabel() }}"
+          i18n-aria-label
+        >
+          {{ merchantLabel() }} ✕
+        </button>
+      }
       <select
         class="pill"
         [class.on]="period() !== 'ALL'"
@@ -118,8 +129,21 @@
       </div>
     }
 
+    @if (merchant(); as m) {
+      <app-merchant-union [merchant]="m" (changed)="onUnited($event)" />
+    }
+
     @if (error()) {
       <p class="error">{{ error() }}</p>
+    }
+
+    @if (united(); as u) {
+      <section class="done" role="status">
+        <span>{{ u.text }}</span>
+        @if (u.undo) {
+          <button i18n type="button" class="link" (click)="undoUnion()">Annulla</button>
+        }
+      </section>
     }
 
     @if (totalItems() !== null && accountsReady()) {

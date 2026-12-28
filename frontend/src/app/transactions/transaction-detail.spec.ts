@@ -14,7 +14,8 @@ import {
   TransactionType,
 } from '../api/models';
 import { WalletApi } from '../api/wallet-api';
-import { TransactionDetail, merchantSearch } from './transaction-detail';
+import { merchantSearch } from './merchant-search';
+import { TransactionDetail } from './transaction-detail';
 import { TransactionsChanged } from './transactions-changed';
 
 const CATEGORIES: Category[] = [
@@ -55,8 +56,8 @@ function detail(changes: Partial<Detail> = {}, transaction: Partial<Transaction>
     categoryOrigin: 'MANUAL',
     ruleName: null,
     merchant: {
-      key: 'PAGAMENTO POS AMAZON IT',
-      name: 'PAGAMENTO POS AMAZON.IT',
+      key: 'AMAZON',
+      name: 'Amazon',
       movements: 4,
       total: -78.28,
       categories: 1,
@@ -108,6 +109,22 @@ describe('TransactionDetail', () => {
         return of({ updated: 1 });
       },
       dismissCategorySuggestion: () => of(undefined),
+      merchants: () =>
+        of({
+          merchants: [
+            { key: 'AMAZON', name: 'Amazon', movements: 4 },
+            { key: 'LIBRERIA', name: 'LIBRERIA', movements: 1 },
+          ],
+          unions: [],
+        }),
+      uniteMerchants: (key: string, intoKey: string) => {
+        calls.push(`unite ${key} ${intoKey}`);
+        return of({ id: 9, key: intoKey, name: intoKey });
+      },
+      separateMerchants: (id: number) => {
+        calls.push(`separate ${id}`);
+        return of(undefined);
+      },
       changeNote: (id: number, note: string | null) => {
         calls.push(`note ${id} ${note}`);
         return of(movement({ note }));
@@ -176,7 +193,7 @@ describe('TransactionDetail', () => {
 
     button('Categoria').click();
     await fixture.whenStable();
-    const sheet = page.querySelector('dialog.sheet') as HTMLElement;
+    const sheet = page.querySelector('.detail > dialog.sheet') as HTMLElement;
     expect(sheet.textContent).toContain('Già usate per «PAGAMENTO…»');
     const multimedia = Array.from(sheet.querySelectorAll<HTMLButtonElement>('button.choice')).find(
       (b) => b.textContent?.includes('Multimedia'),
@@ -339,7 +356,7 @@ describe('TransactionDetail', () => {
 
     button('Aggiungila comunque').click();
     await fixture.whenStable();
-    expect(page.querySelector('dialog')?.textContent).toContain('Scegli una categoria');
+    expect(page.querySelector('.detail > dialog')?.textContent).toContain('Scegli una categoria');
   });
 
   it('a coupon without category asks for one, like a spending', async () => {
@@ -404,8 +421,11 @@ describe('TransactionDetail', () => {
     expect(changed.version()).toBe(1);
 
     button('Tutti i movimenti di questo esercente').click();
-    expect(changed.search()).toEqual({ text: 'pagamento pos amazon it' });
-    expect(navigate).toHaveBeenCalledWith(['/movimenti']);
+    const merchant = { key: 'AMAZON', name: 'Amazon' };
+    expect(changed.merchant()).toEqual(merchant);
+    expect(navigate).toHaveBeenCalledWith(['/movimenti'], {
+      queryParams: { merchant: merchant.key, merchantName: merchant.name },
+    });
   });
 
   it('the search for the merchant keeps at most 10 whole words, the limit of the search', () => {
@@ -413,6 +433,47 @@ describe('TransactionDetail', () => {
     const key = 'BONIFICO ISTANTANEO DA VOI DISPOSTO N A FAVORE DI MARIO ROSSI IB';
     expect(merchantSearch(key)).toBe('bonifico istantaneo da voi disposto n a favore di mario');
     expect(merchantSearch('PAGAMENTO POS AMAZON IT')).toBe('pagamento pos amazon it');
+  });
+
+  it('the name of the merchant is shown only when it is not the one of the movement', async () => {
+    const { page } = await render();
+    const card = () =>
+      Array.from(page.querySelectorAll('section.card')).find((c) =>
+        c.textContent?.includes('Lo stesso esercente'),
+      )!;
+    expect(card().querySelector('strong')?.textContent).toBe('Amazon');
+
+    current = detail({}, { description: 'AMAZON' });
+    const again = await render();
+    expect(again.page.querySelector('h1')?.textContent).toBe('Amazon');
+    expect(again.page.querySelectorAll('section.card p > strong').length).toBe(0);
+  });
+
+  it('a merchant united from here: the new summary, the sentence, and undo', async () => {
+    const changed = TestBed.inject(TransactionsChanged);
+    const { fixture, page, button } = await render();
+    button('Unisci o separa esercenti').click();
+    await fixture.whenStable();
+    current = detail({ merchant: { ...detail().merchant!, key: 'LIBRERIA', name: 'LIBRERIA' } });
+    button('Libreria').click();
+    await fixture.whenStable();
+
+    expect(calls).toEqual(['unite AMAZON LIBRERIA']);
+    expect(page.querySelector('.done')?.textContent).toContain(
+      '«Amazon» ora si conta con «Libreria».',
+    );
+    // L'elenco accanto, se guarda proprio Amazon, prende il nome nuovo.
+    expect(changed.renamed).toEqual({
+      from: 'AMAZON',
+      to: { key: 'LIBRERIA', name: 'LIBRERIA' },
+    });
+
+    button('Annulla').click();
+    await fixture.whenStable();
+    expect(calls).toEqual(['unite AMAZON LIBRERIA', 'separate 9']);
+    expect(changed.renamed).toEqual({ from: 'LIBRERIA', to: { key: 'AMAZON', name: 'Amazon' } });
+    expect(blockChanges).toEqual([]); // le categorie non c'entrano
+    expect(page.querySelector('.done')).toBeNull();
   });
 
   it('says when the movement does not exist', async () => {
