@@ -19,6 +19,14 @@ stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la rego
   dito. Ora il pulsante risponde subito, e il resto cambia una volta sola, tutto insieme, quando i dati sono arrivati. Gli
   avvisi del Riepilogo e i suggerimenti di Movimenti si aprono piano e, tornando sulla pagina, ci sono già. Toccando due
   cose di seguito vale sempre l'ultima.
+- **Lo stesso esercente, una riga sola.** In Analisi "Conad City", "CONAD SUPERSTORE" e "Conad" erano tre esercenti, e
+  così i vari testi di Amazon e di PayPal "Paga in 3 rate": la banca scrive lo stesso negozio in modi diversi. Ora:
+  - le catene più comuni (Amazon, Conad, Carrefour, Esselunga, Lidl, McDonald's e altre) e le rate di PayPal si contano
+    insieme, da sole, anche per i movimenti già arrivati;
+  - per tutti gli altri c'è **"Unisci o separa esercenti"**, nella scheda di un movimento e nell'elenco di un esercente:
+    scegli con chi contarlo, e vale anche per i movimenti futuri. Si annulla con un tocco, e si può separare quando vuoi;
+  - toccando un esercente in Analisi si aprono esattamente i movimenti contati in quella riga (prima si cercava il nome,
+    e potevano essere di più). Ognuno conserva il testo originale della banca, e le categorie non cambiano.
 
 ## 1.3.5
 

@@ -1,0 +1,63 @@
+<button i18n type="button" class="link merchant-union" (click)="open()">
+  Unisci o separa esercenti
+</button>
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+
+<dialog
+  #dialog
+  class="sheet"
+  [attr.aria-label]="title()"
+  (close)="close()"
+  (click)="onDialogClick($event)"
+>
+  @if (data()) {
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2>{{ title() }}</h2>
+        <button type="button" class="icon" (click)="close()" aria-label="Chiudi" i18n-aria-label>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <p i18n class="secondary">
+        I loro movimenti si conteranno insieme, anche quelli futuri, con il nome che scegli qui. Le
+        categorie non cambiano.
+      </p>
+      <input
+        type="search"
+        class="sheet-search"
+        placeholder="Cerca un esercente"
+        i18n-placeholder
+        aria-label="Cerca un esercente"
+        i18n-aria-label
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+      />
+      <div class="sheet-list">
+        @if (unions().length > 0 && search() === '') {
+          <h3 i18n>Già uniti</h3>
+          @for (u of unions(); track u.id) {
+            <button type="button" class="choice" [disabled]="busy()" (click)="separate(u)">
+              <span>{{ u.name | readable }}</span>
+              <span i18n class="separate">Separa</span>
+            </button>
+          }
+        }
+        @for (section of sections(); track section.title) {
+          <h3>{{ section.title }}</h3>
+          @for (m of section.items; track m.key) {
+            <button type="button" class="choice" [disabled]="busy()" (click)="unite(m)">
+              <span>
+                {{ m.name | readable }}
+                <span class="secondary">{{ movements(m) }}</span>
+              </span>
+            </button>
+          }
+        } @empty {
+          <p i18n class="secondary">Nessun altro esercente con questo nome.</p>
+        }
+      </div>
+    </div>
+  }
+</dialog>

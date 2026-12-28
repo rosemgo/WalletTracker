@@ -19,6 +19,15 @@ changes something important for those who use it.
   once, and the rest changes only once, all together, when the data has arrived. The alerts of the Overview and the
   suggestions of Transactions open slowly and, when you come back to the page, they are already there. If you tap two
   things in a row, the last one always wins.
+- **The same merchant, one row only.** In Analysis "Conad City", "CONAD SUPERSTORE" and "Conad" were three merchants,
+  and so were the many texts of Amazon and of PayPal "Pay in 3": the bank writes the same shop in different ways. Now:
+  - the most common chains (Amazon, Conad, Carrefour, Esselunga, Lidl, McDonald's and others) and the PayPal instalments
+    are counted together, by themselves, also for the transactions already there;
+  - for all the others there is **"Join or split merchants"**, in the page of a transaction and in the list of a
+    merchant: choose which one to count it with, and it holds for future transactions too. One tap undoes it, and you
+    can split them whenever you want;
+  - tapping a merchant in Analysis opens exactly the transactions counted in that row (before, it searched for the name,
+    and there could be more). Each one keeps the original text of the bank, and the categories do not change.
 
 ## 1.3.5
 

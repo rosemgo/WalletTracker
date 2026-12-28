@@ -190,7 +190,9 @@ describe('ExplorePage', () => {
     // Ogni esercente porta ai suoi movimenti della barra, in Movimenti.
     const merchant =
       page.querySelector<HTMLAnchorElement>('a.group-row')?.getAttribute('href') ?? '';
-    expect(merchant).toMatch(/^\/movimenti\?from=2026-02-01&to=2026-02-28&type=EXPENSE&text=/);
+    expect(merchant).toMatch(
+      /^\/movimenti\?from=2026-02-01&to=2026-02-28&type=EXPENSE&merchant=[^&]+&merchantName=[^&]+$/,
+    );
 
     button('6 mesi').click();
     await fixture.whenStable();
@@ -238,6 +240,10 @@ describe('ExplorePage', () => {
     });
     expect(page.textContent).toContain('Spese · Spesa alimentare · ottobre 2026');
     expect(page.textContent).toContain('Pizzeria da Gino');
+    // La riga conta l'esercente dentro la categoria: il suo elenco anche, altrimenti i numeri non tornerebbero.
+    expect(page.querySelector('ul.groups a.group-row')?.getAttribute('href')).toMatch(
+      /&merchant=[^&]+&merchantName=[^&]+&categoryId=1$/,
+    );
     expect(page.querySelector('.filter-chip a')?.getAttribute('href')).toBe(
       '/analisi/categoria/1?mese=2026-10',
     );

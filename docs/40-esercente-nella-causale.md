@@ -5,6 +5,9 @@ altri bonifici di mittenti diversi, compresi gli stipendi. Il pannello dei sugge
 categoria del rimborso ("Rimborsi fiscali e bonus") a tutti. Il programma non aveva capito chi aveva fatto il
 bonifico.
 
+(Questa è la chiave **precisa**. Il nome con cui un esercente si conta e si mostra, "Amazon" per tutti i suoi testi, è
+venuto dopo: `docs/esercenti-uniti.md`.)
+
 | Parte | Cosa |
 |---|---|
 | A | la diagnosi: la chiave dell'esercente tagliata a 60 caratteri |

@@ -122,7 +122,9 @@
     } @else if (done(); as dn) {
       <section class="done" role="status">
         <span>{{ dn.text }}</span>
-        <button i18n type="button" class="link" (click)="undo()">Annulla</button>
+        @if (dn.undo) {
+          <button i18n type="button" class="link" (click)="undo()">Annulla</button>
+        }
       </section>
     }
 
@@ -141,6 +143,11 @@
     @if (d.merchant; as m) {
       <section class="card">
         <h2 i18n>Lo stesso esercente</h2>
+        @if (groupName()) {
+          <p>
+            <strong>{{ groupName() }}</strong>
+          </p>
+        }
         <p i18n>
           {m.movements, plural, =1 {1 movimento} other {{{ m.movements }} movimenti}}
           nell'ultimo anno ·
@@ -161,9 +168,11 @@
             }
           </ul>
         }
-        <button i18n type="button" class="link" (click)="searchMerchant()">
+        <button i18n type="button" class="link" (click)="showMerchant()">
           Tutti i movimenti di questo esercente
         </button>
+        <!-- Scritto in modi diversi dalla banca? Si uniscono qui (docs/esercenti-uniti.md). -->
+        <app-merchant-union [merchant]="m" (changed)="onUnited($event)" />
       </section>
     }
 

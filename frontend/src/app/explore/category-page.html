@@ -85,7 +85,7 @@
             <!-- Toccando un esercente, i suoi movimenti di questa categoria nel mese. -->
             <a class="row-link" routerLink="/movimenti" [queryParams]="merchantQuery(m)">
               <span>
-                {{ m.name ?? noDescription }}
+                {{ m.name ? (m.name | readable) : noDescription }}
                 <span class="secondary" i18n>{m.movements, plural,
                   =1 {1 volta}
                   other {{{ m.movements }} volte}

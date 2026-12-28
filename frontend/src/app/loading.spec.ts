@@ -17,6 +17,7 @@ import { OverviewPage } from './overview/overview-page';
 import { SubscriptionsPage } from './subscriptions/subscriptions-page';
 import { SuggestionsPanel } from './suggestions/suggestions-panel';
 import { TransactionDetail } from './transactions/transaction-detail';
+import { TransactionsChanged } from './transactions/transactions-changed';
 import { TransactionsPage } from './transactions/transactions-page';
 
 /** Una chiamata al backend rimasta in attesa: risponde quando lo decide il test. */
@@ -422,6 +423,38 @@ describe('loading without jumps', () => {
     await fixture.whenStable();
     expect(textOf(page.querySelector('.detail-row'))).toContain('Bar');
     expect(card()).toContain('Sposta anche');
+  });
+
+  it('Movimenti: a merchant united to another changes the list and the confirmation together', async () => {
+    const { fixture, page } = await open(TransactionsPage);
+    calls.filter((c) => c.name === 'accounts').forEach(() => arrive('accounts', [account]));
+    TestBed.inject(TransactionsChanged).showMerchant({ key: 'BAR', name: 'Bar' });
+    await fixture.whenStable();
+    const list = (...ids: number[]) => ({
+      items: ids.map((id) => movement(id)),
+      totalItems: ids.length,
+      page: 0,
+      size: 50,
+    });
+    arrive('transactions', list(1), 'last');
+    await fixture.whenStable();
+
+    // Il foglio non si apre vuoto: aspetta gli esercenti.
+    click(page, 'Unisci o separa esercenti');
+    await fixture.whenStable();
+    expect(page.querySelector('.sheet-body')).toBeNull();
+    arrive('merchants', { merchants: [{ key: 'CAFFE', name: 'Caffè', movements: 1 }], unions: [] });
+    await fixture.whenStable();
+    click(page, 'Caffè');
+    arrive('uniteMerchants', { id: 3, key: 'CAFFE', name: 'Caffè' });
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.movement').length).toBe(1);
+    expect(page.querySelector('.done')).toBeNull();
+
+    arrive('transactions', list(1, 2), 'last');
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.movement').length).toBe(2);
+    expect(textOf(page.querySelector('.done'))).toContain('«Bar» ora si conta con «Caffè».');
   });
 
   // ---- Le altre pagine ----

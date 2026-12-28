@@ -107,8 +107,8 @@ describe('CategoryPage', () => {
     expect(page.querySelectorAll('path.bar').length).toBe(12);
     // Accesa la barra del mese guardato (ottobre, la decima di questi dati), non per forza l'ultima.
     expect(page.querySelector('path.bar.on')).toBe(page.querySelectorAll('path.bar')[9]);
-    expect(text).toMatch(/ESSELUNGA MILANO\s*6 volte/);
-    expect(text).toMatch(/LIDL\s*1 volta/);
+    expect(text).toMatch(/Esselunga Milano\s*6 volte/);
+    expect(text).toMatch(/Lidl\s*1 volta/);
     expect(page.querySelector('a.button.primary')?.getAttribute('href')).toBe(
       '/movimenti?categoryId=1',
     );
@@ -181,11 +181,11 @@ describe('CategoryPage', () => {
   it('each merchant of the month leads to its movements in this category', async () => {
     const page = await render();
     const link = Array.from(page.querySelectorAll<HTMLAnchorElement>('ul.rows a')).find((a) =>
-      a.textContent?.includes('ESSELUNGA'),
+      a.textContent?.includes('Esselunga'),
     );
     const o = overview();
     expect(link?.getAttribute('href')).toBe(
-      `/movimenti?categoryId=${o.categoryId}&from=2026-10-01&to=2026-10-25&text=esselunga`,
+      `/movimenti?categoryId=${o.categoryId}&from=2026-10-01&to=2026-10-25&merchant=ESSELUNGA&merchantName=ESSELUNGA%20MILANO`,
     );
   });
 
@@ -235,7 +235,7 @@ describe('CategoryPage', () => {
     expect(page.querySelector('.bar-pick')?.textContent).toMatch(/settembre 2026: 120,00\s€/);
     expect(page.querySelector('.big-figure')?.textContent).toMatch(/120\s€/);
     expect(text()).toContain('Dove, a settembre');
-    expect(text()).toContain('ZIA PINA');
+    expect(text()).toContain('Zia Pina');
     // Il grafico è lo stesso: 12 barre fino a ottobre, accesa quella di settembre.
     expect(bars().length).toBe(12);
     expect(bars()[10].classList.contains('on')).toBe(true);

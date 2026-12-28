@@ -8,13 +8,21 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
 
 import { TYPES, TYPE_LABELS } from '../api/labels';
-import { Account, Transaction, TransactionType } from '../api/models';
+import { Account, MerchantRef, Transaction, TransactionType } from '../api/models';
 import { WalletApi } from '../api/wallet-api';
+import { MerchantChange, MerchantUnion } from '../merchants/merchant-union';
 import { MoneyPipe } from '../privacy/money.pipe';
 import { SuggestionsPanel } from '../suggestions/suggestions-panel';
+import { readable } from '../text/readable';
 import { groupByDay, nameOf } from './day-groups';
 import { PERIODS, PERIOD_LABELS, Period, isoDate, periodRange } from './period';
 import { TransactionsChanged } from './transactions-changed';
@@ -41,12 +49,21 @@ const SIDE_BY_SIDE = '(min-width: 1100px)';
  */
 @Component({
   selector: 'app-transactions-page',
-  imports: [Avatar, MoneyPipe, RouterLink, RouterLinkActive, RouterOutlet, SuggestionsPanel],
+  imports: [
+    Avatar,
+    MerchantUnion,
+    MoneyPipe,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    SuggestionsPanel,
+  ],
   templateUrl: './transactions-page.html',
 })
 export class TransactionsPage implements OnInit {
   private readonly api = inject(WalletApi);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly changed = inject(TransactionsChanged);
 
   /** Il pannello dei suggerimenti nel template: viewChild() ci dà il componente, per chiamarne i metodi. */
@@ -82,6 +99,14 @@ export class TransactionsPage implements OnInit {
   /** Solo una categoria (dalla pagina di una categoria, "Vedi i movimenti"); null = tutte. */
   protected readonly category = signal<{ id: number; name: string } | null>(null);
 
+  /**
+   * Solo un esercente (da Analisi, da una categoria, dalla scheda di un movimento); null = tutti. È il gruppo contato lì,
+   * non una ricerca: i movimenti sono esattamente quelli (docs/esercenti-uniti.md).
+   */
+  protected readonly merchant = signal<MerchantRef | null>(null);
+  /** L'unione appena fatta, con quello che serve per annullarla. */
+  protected readonly united = signal<(MerchantChange & { before: MerchantRef }) | null>(null);
+
   /** È aperto il dettaglio di un movimento (la pagina figlia)? */
   protected readonly detailOpen = signal(false);
 
@@ -111,15 +136,32 @@ export class TransactionsPage implements OnInit {
         first = false;
         return;
       }
-      untracked(() => this.reloadLoaded());
+      untracked(() => {
+        const renamed = this.changed.renamed;
+        if (renamed !== null && renamed.from === this.merchant()?.key) {
+          this.follow(renamed.to);
+          this.united.set(null); // la conferma, con il suo "Annulla", è nella scheda
+        }
+        this.reloadLoaded();
+      });
     });
-    // Una ricerca chiesta dal dettaglio: il testo nel campo, e si cerca.
+    // Un esercente chiesto dal dettaglio: "tutti" i suoi movimenti, quindi senza gli altri filtri.
     effect(() => {
-      const request = this.changed.search();
-      if (request !== null) {
+      const merchant = this.changed.merchant();
+      if (merchant !== null) {
         untracked(() => {
-          this.changed.search.set(null); // usata: non vale più per la prossima apertura della pagina
-          this.text.set(request.text.slice(0, 100));
+          this.changed.merchant.set(null); // usato: non vale più per la prossima apertura della pagina
+          clearTimeout(this.searchTimer);
+          this.accountId.set(null);
+          this.type.set(null);
+          this.uncategorized.set(false);
+          this.period.set('ALL');
+          this.from.set(null);
+          this.to.set(null);
+          this.text.set('');
+          this.category.set(null);
+          this.united.set(null);
+          this.merchant.set(merchant);
           this.load();
         });
       }
@@ -147,6 +189,14 @@ export class TransactionsPage implements OnInit {
     const accountId = Number(params.get('accountId'));
     if (Number.isInteger(accountId) && accountId > 0) {
       this.accountId.set(accountId);
+    }
+    // Da Analisi e da una categoria, un esercente: ?merchant=AMAZON&merchantName=Amazon.
+    const merchant = (params.get('merchant') ?? '').slice(0, 100);
+    if (merchant !== '') {
+      this.merchant.set({
+        key: merchant,
+        name: params.get('merchantName')?.slice(0, 100) || merchant,
+      });
     }
     const categoryId = Number(params.get('categoryId'));
     if (Number.isInteger(categoryId) && categoryId > 0) {
@@ -188,7 +238,8 @@ export class TransactionsPage implements OnInit {
     this.suggestionsPanel()?.reload();
   }
 
-  private fetch(page: number, size: number, append: boolean): void {
+  /** @param together gira nel momento in cui i movimenti si mostrano: quello che cambia insieme a loro */
+  private fetch(page: number, size: number, append: boolean, together?: () => void): void {
     const from = this.from();
     const to = this.to();
     // Le date "2026-10-01" si confrontano anche come testo: l'ordine alfabetico è quello delle date.
@@ -210,6 +261,7 @@ export class TransactionsPage implements OnInit {
         to,
         text,
         categoryId: this.category()?.id ?? null,
+        merchant: this.merchant()?.key ?? null,
         page,
         size,
       })
@@ -221,6 +273,7 @@ export class TransactionsPage implements OnInit {
           this.items.set(append ? [...this.items(), ...result.items] : result.items);
           this.totalItems.set(result.totalItems);
           this.shownText.set(text.trim());
+          together?.();
           this.loading.set(false);
         },
         error: (response) => {
@@ -260,6 +313,46 @@ export class TransactionsPage implements OnInit {
     this.category.set(null);
     this.load();
   }
+
+  /** La pillola dell'esercente: toccandola si toglie il filtro. */
+  clearMerchant(): void {
+    this.merchant.set(null);
+    this.united.set(null);
+    this.load();
+  }
+
+  /** L'esercente guardato è stato unito a un altro, o separato: l'elenco nuovo e la frase arrivano insieme. */
+  onUnited(change: MerchantChange): void {
+    const before = this.merchant();
+    if (before !== null) {
+      this.showUnited(change.merchant, { ...change, before });
+    }
+  }
+
+  /** "Annulla" dell'unione. */
+  undoUnion(): void {
+    const united = this.united();
+    united?.undo?.subscribe({
+      next: () => this.showUnited(united.before, null),
+      error: () => this.error.set($localize`Non è stato possibile annullare.`),
+    });
+  }
+
+  private showUnited(merchant: MerchantRef, united: ReturnType<typeof this.united>): void {
+    this.follow(merchant);
+    this.fetch(0, PAGE_SIZE, false, () => this.united.set(united));
+  }
+
+  /** L'esercente guardato ora è in un altro gruppo: la pillola e l'indirizzo lo seguono. */
+  private follow(merchant: MerchantRef): void {
+    this.merchant.set(merchant);
+    // Anche l'indirizzo: ricaricando la pagina si ritrova il nome nuovo. parseUrl tiene aperto il dettaglio accanto.
+    const url = this.router.parseUrl(this.router.url);
+    url.queryParams = { ...url.queryParams, merchant: merchant.key, merchantName: merchant.name };
+    this.router.navigateByUrl(url, { replaceUrl: true });
+  }
+
+  protected readonly merchantLabel = computed(() => readable(this.merchant()?.name ?? ''));
 
   toggleUncategorized(): void {
     this.uncategorized.set(!this.uncategorized());

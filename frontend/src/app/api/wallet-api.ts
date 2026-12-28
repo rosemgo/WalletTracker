@@ -40,6 +40,8 @@ import {
   GroupBy,
   InvestmentPeriod,
   Investments,
+  MerchantRef,
+  Merchants,
   Metric,
   Rule,
   RulePreview,
@@ -153,6 +155,9 @@ export class WalletApi {
     }
     if (filter.categoryId != null) {
       params = params.set('categoryId', filter.categoryId);
+    }
+    if (filter.merchant) {
+      params = params.set('merchant', filter.merchant);
     }
     if (filter.uncategorized) {
       params = params.set('uncategorized', true);
@@ -534,6 +539,21 @@ export class WalletApi {
   /** POST /api/category-suggestions/dismissed: "no, non suggerirlo più". */
   dismissCategorySuggestion(merchantKey: string, categoryId: number): Observable<void> {
     return this.http.post<void>('/api/category-suggestions/dismissed', { merchantKey, categoryId });
+  }
+
+  /** GET /api/merchants: gli esercenti e le unioni fatte a mano (docs/esercenti-uniti.md). */
+  merchants(): Observable<Merchants> {
+    return this.http.get<Merchants>('/api/merchants');
+  }
+
+  /** POST /api/merchants/unions: il primo si conta insieme al secondo. Dà il gruppo, e l'id per annullare. */
+  uniteMerchants(key: string, intoKey: string): Observable<MerchantRef & { id: number }> {
+    return this.http.post<MerchantRef & { id: number }>('/api/merchants/unions', { key, intoKey });
+  }
+
+  /** DELETE /api/merchants/unions/{id}: l'esercente torna da solo. */
+  separateMerchants(unionId: number): Observable<void> {
+    return this.http.delete<void>(`/api/merchants/unions/${unionId}`);
   }
 
   /** GET /api/subscriptions/suggestions */

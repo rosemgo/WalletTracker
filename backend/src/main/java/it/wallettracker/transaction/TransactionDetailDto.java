@@ -43,10 +43,12 @@ public record TransactionDetailDto(TransactionDto transaction, String rawJson, S
     /**
      * L'esercente del movimento e i suoi movimenti negli ultimi 12 mesi (questo compreso).
      *
-     * @param name       il testo da cui è riconosciuto (la controparte o la causale)
+     * @param key        la chiave del suo gruppo (docs/esercenti-uniti.md): per l'elenco dei suoi movimenti
+     * @param name       il nome del gruppo: quello comune ("Amazon"), o il testo della banca
      * @param movements  quanti movimenti
      * @param total      la loro somma (negativa se sono spese)
-     * @param categories in quante categorie diverse sono: con più di una, una regola li metterebbe tutti insieme
+     * @param categories in quante categorie diverse sono quelli con lo stesso testo di questo: con più di una, una
+     *                   regola li metterebbe tutti insieme
      * @param recent     gli altri movimenti più recenti, al massimo cinque
      */
     public record Merchant(String key, String name, int movements, BigDecimal total, int categories,

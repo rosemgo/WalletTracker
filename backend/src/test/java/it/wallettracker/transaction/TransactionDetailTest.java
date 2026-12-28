@@ -100,7 +100,7 @@ class TransactionDetailTest {
                     json.assertThat().extractingPath("$.rawJson").asString().contains("AMAZON");
                     json.assertThat().extractingPath("$.bankCode").isNull(); // questa banca non manda il codice
                     // L'esercente: quattro movimenti nell'ultimo anno (questo compreso), in due categorie.
-                    json.assertThat().extractingPath("$.merchant.key").isEqualTo("PAGAMENTO POS AMAZON IT");
+                    json.assertThat().extractingPath("$.merchant.key").isEqualTo("AMAZON");
                     json.assertThat().extractingPath("$.merchant.movements").isEqualTo(4);
                     json.assertThat().extractingPath("$.merchant.total").isEqualTo(-78.28);
                     json.assertThat().extractingPath("$.merchant.categories").isEqualTo(2);
