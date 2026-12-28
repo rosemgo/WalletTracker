@@ -81,7 +81,7 @@
           [monthShort]="monthShort()"
           [description]="chartDescription()"
           [currency]="o.currency"
-          [live]="isCurrent()"
+          [live]="shownIsCurrent()"
           [trend]="trend()"
           (scrubbed)="scrubDay.set($event)"
         />
@@ -92,7 +92,7 @@
               [class.trend-under]="trend() === 'under'"
               [class.trend-over]="trend() === 'over'"
             ></span
-            >{{ monthTitle() }}</span
+            >{{ shownMonthTitle() }}</span
           >
           @if (o.usualMonths > 0) {
             <span i18n>
@@ -103,7 +103,7 @@
         </div>
         <p i18n class="secondary income">
           Entrate
-          {!!isCurrent(), select, true {finora} other {del mese}}:
+          {!!shownIsCurrent(), select, true {finora} other {del mese}}:
           {{ o.income | money: o.currency : 'symbol' : '1.0-0' }}
         </p>
       </section>
@@ -156,7 +156,7 @@
           <h2 i18n>Spese per categoria</h2>
           <p i18n class="secondary">
             Nessuna spesa
-            {!!isCurrent(), select, true {finora} other {in questo mese}}.
+            {!!shownIsCurrent(), select, true {finora} other {in questo mese}}.
           </p>
         </section>
       }

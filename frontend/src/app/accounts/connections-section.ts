@@ -33,7 +33,7 @@ import { plural } from '../text/plural';
       @if (error()) {
         <p class="error">{{ error() }}</p>
       }
-      @if (connections().length === 0) {
+      @if (connections().length === 0 && loaded()) {
         <p i18n class="hint">Nessun collegamento: le banche si collegano da "Collega una banca".</p>
       } @else {
         <ul class="connection-list">
@@ -187,6 +187,8 @@ export class ConnectionsSection implements OnInit {
   readonly changed = output<void>();
 
   protected readonly connections = signal<BankConnection[]>([]);
+  /** Finché l'elenco non è arrivato non si dice quanti sono: "0 collegamenti" per un attimo sarebbe falso. */
+  protected readonly loaded = signal(false);
   protected readonly confirming = signal<number | null>(null);
   protected readonly removing = signal(false);
   protected readonly message = signal<string | null>(null);
@@ -199,6 +201,9 @@ export class ConnectionsSection implements OnInit {
 
   /** "7 collegamenti", per il titolo della sezione chiusa. */
   protected connectionsLabel(): string {
+    if (!this.loaded()) {
+      return '…';
+    }
     const n = this.connections().length;
     return plural(n, { one: $localize`1 collegamento`, other: $localize`${n}:n: collegamenti` });
   }
@@ -236,8 +241,6 @@ export class ConnectionsSection implements OnInit {
     this.warning.set(null);
     this.api.removeConnection(c.id).subscribe({
       next: (r) => {
-        this.removing.set(false);
-        this.confirming.set(null);
         const kept = plural(r.accountsKept, {
           one: $localize`Il conto resta con i suoi movimenti.`,
           other: $localize`I conti restano con i loro movimenti.`,
@@ -246,13 +249,16 @@ export class ConnectionsSection implements OnInit {
           r.accountsKept === 0
             ? $localize`${r.bank}:bank:: collegamento cancellato.`
             : $localize`${r.bank}:bank:: collegamento rimosso. ${kept}:kept:`;
-        this.message.set(what);
-        if (!r.revoked) {
-          this.warning.set(
-            $localize`Non è stato possibile chiudere il consenso su Enable Banking: chiudilo dal suo pannello.`,
-          );
-        }
-        this.load();
+        this.load(() => {
+          this.removing.set(false);
+          this.confirming.set(null);
+          this.message.set(what);
+          if (!r.revoked) {
+            this.warning.set(
+              $localize`Non è stato possibile chiudere il consenso su Enable Banking: chiudilo dal suo pannello.`,
+            );
+          }
+        });
         this.changed.emit();
       },
       error: () => {
@@ -262,11 +268,18 @@ export class ConnectionsSection implements OnInit {
     });
   }
 
-  private load(): void {
+  /** @param together quello che va mostrato insieme all'elenco nuovo: la conferma della rimozione */
+  private load(together: () => void = () => undefined): void {
     this.api.connections().subscribe({
-      next: (list) => this.connections.set(list),
-      error: () =>
-        this.error.set($localize`Impossibile caricare i collegamenti: il backend è avviato?`),
+      next: (list) => {
+        together();
+        this.connections.set(list);
+        this.loaded.set(true);
+      },
+      error: () => {
+        together();
+        this.error.set($localize`Impossibile caricare i collegamenti: il backend è avviato?`);
+      },
     });
   }
 }

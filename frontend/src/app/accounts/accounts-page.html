@@ -302,67 +302,71 @@
   </div>
 }
 
-<app-connections-section (changed)="reload()" />
+<!-- Con i conti, non prima: comparendo da soli, all'arrivo della tabella venivano spinti giù di tutta la sua altezza. -->
+@if (!loading()) {
+  <app-connections-section (changed)="reload()" />
 
-<form class="card" [formGroup]="form" (ngSubmit)="addManual()">
-  <h2 i18n>Nuovo conto manuale</h2>
-  <p i18n class="hint">
-    Per una banca o un broker che Enable Banking non copre (ad esempio Trade Republic): crei qui il
-    conto e ci carichi i movimenti esportati in un file CSV o Excel, dalla pagina Importa. Un conto
-    manuale non si aggiorna da solo: quando vuoi, importi il file nuovo (i movimenti già presenti
-    vengono saltati).
-  </p>
-  <div class="form-grid">
-    <label
-      ><ng-container i18n> Banca </ng-container
-      ><input
-        formControlName="bankName"
-        maxlength="100"
-        placeholder="es. Trade Republic"
-        i18n-placeholder
-      />
-      @if (invalid('bankName')) {
-        <span i18n class="error">Scrivi il nome della banca.</span>
-      }
-    </label>
-    <label
-      ><ng-container i18n> Nome del conto </ng-container
-      ><input
-        formControlName="name"
-        maxlength="200"
-        placeholder="es. Conto titoli"
-        i18n-placeholder
-      />
-      @if (invalid('name')) {
-        <span i18n class="error">Scrivi un nome per il conto.</span>
-      }
-    </label>
-    <label
-      ><ng-container i18n> IBAN (facoltativo) </ng-container
-      ><input
-        formControlName="iban"
-        maxlength="42"
-        placeholder="es. DE12 3456 ..."
-        i18n-placeholder
-      />
-      @if (invalid('iban')) {
-        <span i18n class="error">Non sembra un IBAN: due lettere e poi lettere e cifre.</span>
-      }
-    </label>
-    <label
-      ><ng-container i18n> Valuta </ng-container><input formControlName="currency" maxlength="3" />
-      @if (invalid('currency')) {
-        <span i18n class="error">Tre lettere, come EUR o USD.</span>
-      }
-    </label>
-    <label
-      ><ng-container i18n> Ruolo </ng-container
-      ><select formControlName="role">
-        @for (role of roles; track role) {
-          <option [value]="role">{{ roleLabels[role] }}</option>
+  <form class="card" [formGroup]="form" (ngSubmit)="addManual()">
+    <h2 i18n>Nuovo conto manuale</h2>
+    <p i18n class="hint">
+      Per una banca o un broker che Enable Banking non copre (ad esempio Trade Republic): crei qui
+      il conto e ci carichi i movimenti esportati in un file CSV o Excel, dalla pagina Importa. Un
+      conto manuale non si aggiorna da solo: quando vuoi, importi il file nuovo (i movimenti già
+      presenti vengono saltati).
+    </p>
+    <div class="form-grid">
+      <label
+        ><ng-container i18n> Banca </ng-container
+        ><input
+          formControlName="bankName"
+          maxlength="100"
+          placeholder="es. Trade Republic"
+          i18n-placeholder
+        />
+        @if (invalid('bankName')) {
+          <span i18n class="error">Scrivi il nome della banca.</span>
         }
-      </select>
-    </label>
-  </div>
-  <button i18n type="submit">Aggiungi il conto</button>
-</form>
+      </label>
+      <label
+        ><ng-container i18n> Nome del conto </ng-container
+        ><input
+          formControlName="name"
+          maxlength="200"
+          placeholder="es. Conto titoli"
+          i18n-placeholder
+        />
+        @if (invalid('name')) {
+          <span i18n class="error">Scrivi un nome per il conto.</span>
+        }
+      </label>
+      <label
+        ><ng-container i18n> IBAN (facoltativo) </ng-container
+        ><input
+          formControlName="iban"
+          maxlength="42"
+          placeholder="es. DE12 3456 ..."
+          i18n-placeholder
+        />
+        @if (invalid('iban')) {
+          <span i18n class="error">Non sembra un IBAN: due lettere e poi lettere e cifre.</span>
+        }
+      </label>
+      <label
+        ><ng-container i18n> Valuta </ng-container
+        ><input formControlName="currency" maxlength="3" />
+        @if (invalid('currency')) {
+          <span i18n class="error">Tre lettere, come EUR o USD.</span>
+        }
+      </label>
+      <label
+        ><ng-container i18n> Ruolo </ng-container
+        ><select formControlName="role">
+          @for (role of roles; track role) {
+            <option [value]="role">{{ roleLabels[role] }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    <button i18n type="submit">Aggiungi il conto</button>
+  </form>
+}

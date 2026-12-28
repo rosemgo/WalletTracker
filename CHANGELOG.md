@@ -13,6 +13,12 @@ changes something important for those who use it.
     page says so in words: the bank is slow for a while, and usually it passes by itself;
   - for the other errors, next to the code there is the reason written by Enable Banking (for example
     `WRONG_TRANSACTIONS_PERIOD · Wrong transactions period requested`), in English, as it arrives.
+- **No more jumps while loading, in the whole app.** Tapping something (a category in Analysis, the month arrows,
+  "Accept" on a suggestion) changed the page in two or three steps: the bars started again from zero twice in a row, for
+  a moment there were wrong numbers or "No suggestions", and the cards moved under your finger. Now the button answers at
+  once, and the rest changes only once, all together, when the data has arrived. The alerts of the Overview and the
+  suggestions of Transactions open slowly and, when you come back to the page, they are already there. If you tap two
+  things in a row, the last one always wins.
 
 ## 1.3.5
 

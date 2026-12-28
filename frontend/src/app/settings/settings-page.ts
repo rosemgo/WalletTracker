@@ -50,6 +50,8 @@ export class SettingsPage {
   protected readonly error = signal<string | null>(null);
   /** La versione dell'app (docs/50, parte B); null finché il backend non risponde. */
   protected readonly version = signal<string | null>(null);
+  /** Il server non ha risposto: si dice solo quando è successo, non mentre si aspetta. */
+  protected readonly versionFailed = signal(false);
   /** La guida, per i passi di Tailscale (docs/47, parte Q). */
   protected readonly guideUrl = GUIDE_URL;
   /** C'è una versione nuova? (docs/50, parte J) */
@@ -57,9 +59,10 @@ export class SettingsPage {
 
   constructor() {
     this.updates.refresh();
-    this.api
-      .version()
-      .subscribe({ next: (answer) => this.version.set(answer.version), error: () => {} });
+    this.api.version().subscribe({
+      next: (answer) => this.version.set(answer.version),
+      error: () => this.versionFailed.set(true),
+    });
   }
 
   /**

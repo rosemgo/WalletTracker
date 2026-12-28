@@ -8,6 +8,8 @@ import { LocalDatePipe } from '../text/dates';
 import { plural } from '../text/plural';
 import { CloseButton } from '../ui/close-button';
 import { DismissedNotices } from '../ui/dismissed-notices';
+import { LatePanel } from '../ui/late-panel';
+import { LastAlerts } from './last-alerts';
 
 /**
  * La chiave di un avviso, per ricordarlo chiuso (DismissedNotices): descrive la situazione, così un avviso chiuso
@@ -52,14 +54,18 @@ export function alertKey(alert: Alert, today: Date = new Date()): string {
  */
 @Component({
   selector: 'app-alerts-panel',
-  imports: [CloseButton, LocalDatePipe, MoneyPipe, RouterLink],
+  imports: [CloseButton, LatePanel, LocalDatePipe, MoneyPipe, RouterLink],
   templateUrl: './alerts-panel.html',
 })
 export class AlertsPanel implements OnInit {
   private readonly api = inject(WalletApi);
   private readonly dismissed = inject(DismissedNotices);
 
-  private readonly all = signal<Alert[]>([]);
+  protected readonly alertKey = alertKey;
+
+  private readonly all = inject(LastAlerts).alerts;
+  /** Gli avvisi sono arrivati a pagina già aperta: il pannello si apre piano (LatePanel). */
+  protected readonly late = signal(false);
   /** Gli avvisi da mostrare: tutti tranne quelli chiusi con la crocetta. */
   protected readonly alerts = computed(() =>
     this.all().filter((alert) => !this.dismissed.isDismissed(alertKey(alert))),
@@ -68,7 +74,12 @@ export class AlertsPanel implements OnInit {
   ngOnInit(): void {
     // Se gli avvisi non arrivano non mostriamo un errore: il resto della pagina segnala già se il backend
     // non risponde.
-    this.api.alerts().subscribe({ next: (alerts) => this.all.set(alerts) });
+    this.api.alerts().subscribe({
+      next: (alerts) => {
+        this.late.set(this.alerts().length === 0);
+        this.all.set(alerts);
+      },
+    });
   }
 
   protected close(alert: Alert): void {

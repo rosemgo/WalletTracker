@@ -16,7 +16,7 @@
     <p class="error">{{ error() }}</p>
   }
 
-  @if (detail(); as d) {
+  @if (accountsReady() ? detail() : null; as d) {
     @let t = d.transaction;
 
     <section class="card detail-head">

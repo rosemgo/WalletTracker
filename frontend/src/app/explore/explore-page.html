@@ -37,7 +37,7 @@
         @if (headNote()) {
           <p class="comparison">{{ headNote() }}</p>
         }
-        @if (category(); as c) {
+        @if (view()?.category; as c) {
           <div class="filter-chip">
             <button
               type="button"
@@ -62,7 +62,7 @@
           [labels]="labels()"
           [names]="barNames()"
           [future]="barFuture()"
-          [selected]="bar()?.index ?? null"
+          [selected]="litBar()"
           [average]="s.metric === 'NET' ? null : s.averagePerUnit"
           [averageLabel]="averageLabel()"
           [diverging]="s.metric === 'NET'"
@@ -88,12 +88,12 @@
       <div class="pills by" role="group" aria-label="Raggruppa per" i18n-aria-label>
         <span i18n class="secondary">Per</span>
         @for (g of groupings; track g.value) {
-          @if (!(g.value === 'CATEGORY' && category())) {
+          @if (!(g.value === 'CATEGORY' && view()?.category)) {
             <button
               type="button"
               class="pill"
-              [class.on]="g.value === by()"
-              [attr.aria-pressed]="g.value === by()"
+              [class.on]="g.value === litBy()"
+              [attr.aria-pressed]="g.value === litBy()"
               (click)="chooseBy(g.value)"
             >
               {{ g.label }}
@@ -175,7 +175,7 @@
         </section>
       }
 
-      @if (category() && days().length > 0) {
+      @if (days().length > 0) {
         <h2 i18n class="days-title">I movimenti</h2>
         @for (day of days(); track day.date) {
           <section class="day">

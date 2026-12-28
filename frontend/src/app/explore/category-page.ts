@@ -56,6 +56,8 @@ export class CategoryPage implements OnInit {
   /** Si sta caricando il mese toccato. */
   protected readonly loadingMonth = signal(false);
   private categoryId = 0;
+  /** Il numero dell'ultima barra toccata: vedi pickMonth. */
+  private lastRequest = 0;
   protected readonly error = signal<string | null>(null);
   /** Il grafico: gli ultimi 12 mesi, o l'anno del mese guardato da gennaio (YTD, docs/38 aggiunta "Quest'anno"). */
   protected readonly chartPeriod = signal<'YEAR' | 'YEAR_TO_DATE'>('YEAR_TO_DATE'); // di serie: Quest'anno
@@ -260,7 +262,8 @@ export class CategoryPage implements OnInit {
   pickMonth(index: number): void {
     const month = this.chartMonths()[index]?.month;
     const chart = this.chart();
-    if (!month || chart === null || month === this.overview()?.month) {
+    const shown = this.overview()?.month;
+    if (!month || chart === null || (month === shown && !this.loadingMonth())) {
       return;
     }
     this.router.navigate([], {
@@ -269,17 +272,27 @@ export class CategoryPage implements OnInit {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
-    if (month === chart.month) {
-      this.overview.set(chart);
+    // Toccando due barre di seguito conta solo l'ultima: la risposta della prima può arrivare dopo.
+    const request = ++this.lastRequest;
+    if (month === shown || month === chart.month) {
+      if (month !== shown) {
+        this.overview.set(chart);
+      }
+      this.loadingMonth.set(false); // il mese c'è già: anche tornando su quello mostrato mentre ne arriva un altro
       return;
     }
     this.loadingMonth.set(true);
     this.api.categoryOverview(this.categoryId, month).subscribe({
       next: (overview) => {
-        this.overview.set(overview);
-        this.loadingMonth.set(false);
+        if (request === this.lastRequest) {
+          this.overview.set(overview);
+          this.loadingMonth.set(false);
+        }
       },
       error: () => {
+        if (request !== this.lastRequest) {
+          return;
+        }
         this.loadingMonth.set(false);
         this.error.set($localize`Impossibile caricare quel mese: il backend è avviato?`);
       },

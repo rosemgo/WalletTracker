@@ -13,6 +13,12 @@ stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la rego
     pagina lo dice in parole: è un rallentamento della banca, che di solito passa da solo;
   - per gli altri errori, accanto al codice c'è il motivo scritto da Enable Banking (per esempio
     `WRONG_TRANSACTIONS_PERIOD · Wrong transactions period requested`), in inglese, così come arriva.
+- **Niente più scatti durante il caricamento, in tutta l'app.** Toccando qualcosa (una categoria in Analisi, le frecce
+  dei mesi, "Accetta" su un suggerimento) la pagina cambiava in due o tre volte: le barre ripartivano da zero due volte
+  di seguito, per un attimo si leggevano numeri sbagliati o "Nessun suggerimento", e le schede si spostavano sotto il
+  dito. Ora il pulsante risponde subito, e il resto cambia una volta sola, tutto insieme, quando i dati sono arrivati. Gli
+  avvisi del Riepilogo e i suggerimenti di Movimenti si aprono piano e, tornando sulla pagina, ci sono già. Toccando due
+  cose di seguito vale sempre l'ultima.
 
 ## 1.3.5
 

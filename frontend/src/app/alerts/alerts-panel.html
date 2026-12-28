@@ -1,68 +1,70 @@
 @if (alerts().length > 0) {
-  <section class="alerts" aria-label="Avvisi" i18n-aria-label>
-    @for (alert of alerts(); track alert) {
-      <!-- Lo stato: icona + testo, come nei budget. CRITICAL = rosso ✕, WARNING = giallo !. -->
-      <div class="alert" [class]="'alert ' + alert.severity.toLowerCase()">
-        <span
-          [class]="'status-icon ' + (alert.severity === 'CRITICAL' ? 'critical' : 'warning')"
-          aria-hidden="true"
-        >
-          {{ alert.severity === 'CRITICAL' ? '✕' : '!' }}
-        </span>
-        <div class="alert-body">
-          @switch (alert.kind) {
-            @case ('CONSENT_EXPIRED') {
-              <ng-container i18n>
-                <strong>Il collegamento con {{ alert.bank }} è scaduto.</strong>
-                Dal {{ alert.date | localDate: 'numeric' }} i movimenti non vengono più aggiornati.
-                Ricollegala: conti, movimenti e correzioni restano.
-                <a
-                  routerLink="/collega"
-                  [queryParams]="{ bank: alert.bank, country: alert.country }"
-                  >Ricollega {{ alert.bank }}</a
-                >
-              </ng-container>
-            }
-            @case ('CONSENT_EXPIRING') {
-              <ng-container i18n>
-                <strong
-                  >Il collegamento con {{ alert.bank }} scade {{ when(alert.daysLeft) }}</strong
-                >
-                ({{ alert.date | localDate: 'numeric' }}). Le regole europee (PSD2) chiedono di
-                rinnovare il consenso con un nuovo accesso alla banca: fallo prima della scadenza,
-                non perdi niente.
-                <a
-                  routerLink="/collega"
-                  [queryParams]="{ bank: alert.bank, country: alert.country }"
-                  >Ricollega {{ alert.bank }}</a
-                >
-              </ng-container>
-            }
-            @case ('SYNC_FAILED') {
-              <strong i18n>Aggiornamento non riuscito: {{ alert.account }}.</strong>
-              {{ alert.message }}
-              <a i18n routerLink="/conti">Vai ai conti</a>
-            }
-            @case ('BALANCE_MISMATCH') {
-              @if (alert.mismatch; as m) {
-                <!-- Frasi intere per ogni caso (docs/lingue-2-inglese.md, parte E), su una riga sola perché gli a capo
+  <app-late-panel [late]="late()">
+    <section class="alerts" aria-label="Avvisi" i18n-aria-label>
+      @for (alert of alerts(); track alertKey(alert)) {
+        <!-- Lo stato: icona + testo, come nei budget. CRITICAL = rosso ✕, WARNING = giallo !. -->
+        <div class="alert" [class]="'alert ' + alert.severity.toLowerCase()">
+          <span
+            [class]="'status-icon ' + (alert.severity === 'CRITICAL' ? 'critical' : 'warning')"
+            aria-hidden="true"
+          >
+            {{ alert.severity === 'CRITICAL' ? '✕' : '!' }}
+          </span>
+          <div class="alert-body">
+            @switch (alert.kind) {
+              @case ('CONSENT_EXPIRED') {
+                <ng-container i18n>
+                  <strong>Il collegamento con {{ alert.bank }} è scaduto.</strong>
+                  Dal {{ alert.date | localDate: 'numeric' }} i movimenti non vengono più
+                  aggiornati. Ricollegala: conti, movimenti e correzioni restano.
+                  <a
+                    routerLink="/collega"
+                    [queryParams]="{ bank: alert.bank, country: alert.country }"
+                    >Ricollega {{ alert.bank }}</a
+                  >
+                </ng-container>
+              }
+              @case ('CONSENT_EXPIRING') {
+                <ng-container i18n>
+                  <strong
+                    >Il collegamento con {{ alert.bank }} scade {{ when(alert.daysLeft) }}</strong
+                  >
+                  ({{ alert.date | localDate: 'numeric' }}). Le regole europee (PSD2) chiedono di
+                  rinnovare il consenso con un nuovo accesso alla banca: fallo prima della scadenza,
+                  non perdi niente.
+                  <a
+                    routerLink="/collega"
+                    [queryParams]="{ bank: alert.bank, country: alert.country }"
+                    >Ricollega {{ alert.bank }}</a
+                  >
+                </ng-container>
+              }
+              @case ('SYNC_FAILED') {
+                <strong i18n>Aggiornamento non riuscito: {{ alert.account }}.</strong>
+                {{ alert.message }}
+                <a i18n routerLink="/conti">Vai ai conti</a>
+              }
+              @case ('BALANCE_MISMATCH') {
+                @if (alert.mismatch; as m) {
+                  <!-- Frasi intere per ogni caso (docs/lingue-2-inglese.md, parte E), su una riga sola perché gli a capo
                      non finiscano nel testo da tradurre. Tra una frase e l'altra uno spazio da tenere (&ngsp;): Angular
                      toglie quelli tra due elementi. -->
-                <!-- prettier-ignore -->
-                <span><strong i18n>{m.source, select, BANK {I movimenti di {{ alert.account }} non tornano con il saldo della banca.} other {I movimenti di {{ alert.account }} non tornano con il saldo che hai scritto.}}</strong>&ngsp;<ng-container i18n>{m.difference > 0, select, true {Dal {{ m.from | localDate: 'dayMonthLong' }} al {{ m.to | localDate: 'long' }} il saldo è cambiato di {{ mismatchAmount(m) | money: m.currency }} in più rispetto ai movimenti: probabilmente manca un'entrata o c'è un'uscita doppia.} other {Dal {{ m.from | localDate: 'dayMonthLong' }} al {{ m.to | localDate: 'long' }} il saldo è cambiato di {{ mismatchAmount(m) | money: m.currency }} in meno rispetto ai movimenti: probabilmente manca un'uscita o c'è un'entrata doppia.}}</ng-container>&ngsp;<ng-container i18n>Se manca, si può caricare il file della banca in Importa.</ng-container></span>
-                <a routerLink="/movimenti" [queryParams]="mismatchQuery(alert)" i18n
-                  >Vedi i movimenti</a
-                >
+                  <!-- prettier-ignore -->
+                  <span><strong i18n>{m.source, select, BANK {I movimenti di {{ alert.account }} non tornano con il saldo della banca.} other {I movimenti di {{ alert.account }} non tornano con il saldo che hai scritto.}}</strong>&ngsp;<ng-container i18n>{m.difference > 0, select, true {Dal {{ m.from | localDate: 'dayMonthLong' }} al {{ m.to | localDate: 'long' }} il saldo è cambiato di {{ mismatchAmount(m) | money: m.currency }} in più rispetto ai movimenti: probabilmente manca un'entrata o c'è un'uscita doppia.} other {Dal {{ m.from | localDate: 'dayMonthLong' }} al {{ m.to | localDate: 'long' }} il saldo è cambiato di {{ mismatchAmount(m) | money: m.currency }} in meno rispetto ai movimenti: probabilmente manca un'uscita o c'è un'entrata doppia.}}</ng-container>&ngsp;<ng-container i18n>Se manca, si può caricare il file della banca in Importa.</ng-container></span>
+                  <a routerLink="/movimenti" [queryParams]="mismatchQuery(alert)" i18n
+                    >Vedi i movimenti</a
+                  >
+                }
+              }
+              @case ('BUDGET_OVER') {
+                <strong i18n>Budget superati questo mese:</strong> {{ alert.items.join(', ') }}.
+                <a i18n routerLink="/budget">Vai ai budget</a>
               }
             }
-            @case ('BUDGET_OVER') {
-              <strong i18n>Budget superati questo mese:</strong> {{ alert.items.join(', ') }}.
-              <a i18n routerLink="/budget">Vai ai budget</a>
-            }
-          }
+          </div>
+          <app-close-button label="Chiudi questo avviso" i18n-label (closed)="close(alert)" />
         </div>
-        <app-close-button label="Chiudi questo avviso" i18n-label (closed)="close(alert)" />
-      </div>
-    }
-  </section>
+      }
+    </section>
+  </app-late-panel>
 }

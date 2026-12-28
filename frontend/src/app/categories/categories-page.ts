@@ -49,8 +49,9 @@ export class CategoriesPage implements OnInit {
     const { name, kind } = this.form.getRawValue();
     this.api.createCategory({ name: name.trim(), kind }).subscribe({
       next: (category) => {
-        this.done($localize`Categoria "${category.name}:name:" aggiunta.`);
-        this.form.reset({ name: '', kind });
+        this.done($localize`Categoria "${category.name}:name:" aggiunta.`, () =>
+          this.form.reset({ name: '', kind }),
+        );
       },
       error: (response) => this.fail(response),
     });
@@ -65,9 +66,10 @@ export class CategoriesPage implements OnInit {
     }
     this.api.updateCategory(category.id, { name, kind: category.kind }).subscribe({
       next: () => {
-        this.renaming.set(null);
+        // Il campo si chiude quando c'è il nome nuovo: prima, per un attimo tornava quello vecchio.
         this.done(
           $localize`"${category.name}:name:" ora si chiama "${name}:name2:": movimenti, regole e budget sono aggiornati.`,
+          () => this.renaming.set(null),
         );
       },
       error: (response) => this.fail(response),
@@ -86,8 +88,9 @@ export class CategoriesPage implements OnInit {
   remove(category: Category): void {
     this.api.deleteCategory(category.id).subscribe({
       next: () => {
-        this.confirmingDelete.set(null);
-        this.done($localize`Categoria "${category.name}:name:" eliminata.`);
+        this.done($localize`Categoria "${category.name}:name:" eliminata.`, () =>
+          this.confirmingDelete.set(null),
+        );
       },
       error: (response) => {
         this.confirmingDelete.set(null);
@@ -100,10 +103,13 @@ export class CategoriesPage implements OnInit {
     return this.form.controls.name.invalid && this.form.controls.name.touched;
   }
 
-  private done(message: string): void {
-    this.message.set(message);
-    this.error.set(null);
-    this.load();
+  /** Fatto: la conferma e l'elenco nuovo si mostrano insieme (docs/caricamento-senza-scatti.md). */
+  private done(message: string, together: () => void = () => undefined): void {
+    this.load(() => {
+      together();
+      this.message.set(message);
+      this.error.set(null);
+    });
   }
 
   private fail(response: { error?: { detail?: string } }): void {
@@ -111,11 +117,16 @@ export class CategoriesPage implements OnInit {
     this.error.set(response.error?.detail ?? $localize`Operazione non riuscita.`);
   }
 
-  private load(): void {
+  private load(together: () => void = () => undefined): void {
     this.api.categories().subscribe({
-      next: (categories) => this.categories.set(categories),
-      error: () =>
-        this.error.set($localize`Impossibile caricare le categorie: il backend è avviato?`),
+      next: (categories) => {
+        together();
+        this.categories.set(categories);
+      },
+      error: () => {
+        together();
+        this.error.set($localize`Impossibile caricare le categorie: il backend è avviato?`);
+      },
     });
   }
 }

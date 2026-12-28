@@ -18,7 +18,7 @@ import { SuggestionsPanel } from '../suggestions/suggestions-panel';
 import { groupByDay, nameOf } from './day-groups';
 import { PERIODS, PERIOD_LABELS, Period, isoDate, periodRange } from './period';
 import { TransactionsChanged } from './transactions-changed';
-import { shortAccountName } from '../accounts/accounts-store';
+import { AccountsStore, shortAccountName } from '../accounts/accounts-store';
 import { Avatar } from './avatar';
 
 /** Quanti movimenti per volta: i primi all'apertura, altrettanti a ogni "Mostra altri". */
@@ -58,7 +58,10 @@ export class TransactionsPage implements OnInit {
   protected readonly periodLabels = PERIOD_LABELS;
   protected readonly nameOf = nameOf;
 
-  protected readonly accounts = signal<Account[]>([]);
+  /** Si parte dai conti già noti: così il loro nome accanto ai movimenti non compare un attimo dopo le righe. */
+  protected readonly accounts = signal<Account[]>(inject(AccountsStore).accounts());
+  /** I conti si sanno (o non si sono potuti leggere)? Prima, i movimenti comparirebbero senza il nome del loro conto. */
+  protected readonly accountsReady = signal(this.accounts().length > 0);
   /** I movimenti caricati finora (la prima pagina, più quelle di "Mostra altri"). */
   protected readonly items = signal<Transaction[]>([]);
   /** Quanti movimenti ci sono in tutto con questi filtri; null prima della prima risposta. */
@@ -74,6 +77,8 @@ export class TransactionsPage implements OnInit {
   protected readonly from = signal<string | null>(null); // "2026-10-01"; null = nessun limite
   protected readonly to = signal<string | null>(null);
   protected readonly text = signal(''); // la ricerca: causale, controparte, categoria, nota o importo
+  /** Il testo con cui si sono cercati i movimenti mostrati: quello del campo cambia a ogni lettera, prima di loro. */
+  protected readonly shownText = signal('');
   /** Solo una categoria (dalla pagina di una categoria, "Vedi i movimenti"); null = tutte. */
   protected readonly category = signal<{ id: number; name: string } | null>(null);
 
@@ -156,7 +161,13 @@ export class TransactionsPage implements OnInit {
         },
       });
     }
-    this.api.accounts().subscribe({ next: (accounts) => this.accounts.set(accounts) });
+    this.api.accounts().subscribe({
+      next: (accounts) => {
+        this.accounts.set(accounts);
+        this.accountsReady.set(true);
+      },
+      error: () => this.accountsReady.set(true),
+    });
     this.load();
   }
 
@@ -189,6 +200,7 @@ export class TransactionsPage implements OnInit {
     this.error.set(null);
     // Le risposte possono arrivare in un ordine diverso da quello delle richieste: conta solo l'ultima.
     const request = ++this.lastRequest;
+    const text = this.text();
     this.api
       .transactions({
         accountId: this.accountId(),
@@ -196,7 +208,7 @@ export class TransactionsPage implements OnInit {
         uncategorized: this.uncategorized(),
         from,
         to,
-        text: this.text(),
+        text,
         categoryId: this.category()?.id ?? null,
         page,
         size,
@@ -208,6 +220,7 @@ export class TransactionsPage implements OnInit {
           }
           this.items.set(append ? [...this.items(), ...result.items] : result.items);
           this.totalItems.set(result.totalItems);
+          this.shownText.set(text.trim());
           this.loading.set(false);
         },
         error: (response) => {

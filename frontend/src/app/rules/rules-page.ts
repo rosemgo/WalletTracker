@@ -3,6 +3,7 @@ import { Component, DOCUMENT, OnInit, computed, inject, signal } from '@angular/
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { catchError, of } from 'rxjs';
 
 import { categoryGroups, kindOf } from '../api/category-groups';
 import {
@@ -75,6 +76,8 @@ export class RulesPage implements OnInit {
   protected readonly amountSignLabels = AMOUNT_SIGN_LABELS;
 
   protected readonly rules = signal<Rule[]>([]);
+  /** Le regole sono arrivate? Prima, "Nessuna regola tua" e "Regole di partenza (0)" sarebbero falsi. */
+  protected readonly loaded = signal(false);
   /** Le regole create dall'utente, e quelle che vengono con l'app (in una sezione da aprire). */
   protected readonly ownRules = computed(() => this.rules().filter((r) => !r.builtin));
   protected readonly builtinRules = computed(() => this.rules().filter((r) => r.builtin));
@@ -227,24 +230,31 @@ export class RulesPage implements OnInit {
       : this.api.createRule(request);
 
     this.error.set(null);
-    this.savedBlockers.set(null);
     saved$.subscribe({
       next: (rule) => {
-        this.message.set(
-          $localize`Regola "${rule.name}:name:" salvata: ora classifica ${rule.uses}:uses: movimenti.`,
-        );
-        this.cancel();
-        this.loadRules();
-        // La prova, rifatta da sola: se su qualche movimento vince un'altra regola, lo diciamo subito.
-        this.api.previewRule(request, rule.id).subscribe({
-          next: (preview) =>
-            this.savedBlockers.set(
-              preview.blockers.length > 0 ? { rule: rule.name, blockers: preview.blockers } : null,
-            ),
-        });
+        // La prova, rifatta da sola: se su qualche movimento vince un'altra regola, lo diciamo insieme alla conferma
+        // e all'elenco nuovo. Uno dopo l'altro, il modulo sotto si spostava tre volte (docs/caricamento-senza-scatti.md).
+        this.api
+          .previewRule(request, rule.id)
+          .pipe(catchError(() => of(null)))
+          .subscribe((preview) =>
+            this.loadRules(() => {
+              this.message.set(
+                $localize`Regola "${rule.name}:name:" salvata: ora classifica ${rule.uses}:uses: movimenti.`,
+              );
+              this.savedBlockers.set(
+                preview !== null && preview.blockers.length > 0
+                  ? { rule: rule.name, blockers: preview.blockers }
+                  : null,
+              );
+              this.cancel();
+            }),
+          );
       },
-      error: (response) =>
-        this.error.set(response.error?.detail ?? $localize`La regola non è stata salvata.`),
+      error: (response) => {
+        this.savedBlockers.set(null);
+        this.error.set(response.error?.detail ?? $localize`La regola non è stata salvata.`);
+      },
     });
   }
 
@@ -261,8 +271,7 @@ export class RulesPage implements OnInit {
   remove(rule: Rule): void {
     this.api.deleteRule(rule.id).subscribe({
       next: () => {
-        this.message.set($localize`Regola "${rule.name}:name:" cancellata.`);
-        this.loadRules();
+        this.loadRules(() => this.message.set($localize`Regola "${rule.name}:name:" cancellata.`));
       },
       error: (response) =>
         this.error.set(response.error?.detail ?? $localize`La regola non è stata cancellata.`),
@@ -280,10 +289,18 @@ export class RulesPage implements OnInit {
     return control.invalid && control.touched;
   }
 
-  private loadRules(): void {
+  /** @param together quello che va mostrato nello stesso momento dell'elenco nuovo: la conferma di un'azione */
+  private loadRules(together: () => void = () => undefined): void {
     this.api.rules().subscribe({
-      next: (rules) => this.rules.set(rules),
-      error: () => this.error.set($localize`Impossibile caricare le regole: il backend è avviato?`),
+      next: (rules) => {
+        together();
+        this.rules.set(rules);
+        this.loaded.set(true);
+      },
+      error: () => {
+        together();
+        this.error.set($localize`Impossibile caricare le regole: il backend è avviato?`);
+      },
     });
   }
 }

@@ -69,6 +69,8 @@ export class AiSettingsPanel implements OnInit {
   protected readonly provider = signal<AiProvider>('NONE');
   protected readonly model = signal('');
   protected readonly saving = signal(false);
+  /** Si sa che cosa è salvato (o non si è potuto leggere): prima, il menu direbbe "Spenti" anche con l'IA accesa. */
+  protected readonly ready = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
 
@@ -199,6 +201,7 @@ export class AiSettingsPanel implements OnInit {
    */
   protected show(status: AiStatus, form: boolean): void {
     this.status.set(status);
+    this.ready.set(true);
     if (form) {
       this.provider.set(status.provider);
       this.model.set(status.ollamaModel);
@@ -223,10 +226,12 @@ export class AiSettingsPanel implements OnInit {
   private load(form: boolean): void {
     this.api.aiStatus().subscribe({
       next: (status) => this.show(status, form),
-      error: () =>
+      error: () => {
+        this.ready.set(true);
         this.error.set(
           $localize`Impossibile leggere le impostazioni dell'IA: il backend è avviato?`,
-        ),
+        );
+      },
     });
   }
 }

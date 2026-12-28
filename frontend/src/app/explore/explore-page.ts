@@ -1,6 +1,7 @@
 import { NgTemplateOutlet, formatCurrency } from '@angular/common';
 import { Component, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Observable, catchError, forkJoin, map, of, shareReplay, switchMap } from 'rxjs';
 
 import {
   CategoryKind,
@@ -58,6 +59,27 @@ interface Row {
   width: number; // la barra, in percentuale della più alta
 }
 
+/** Il periodo di una barra, per chiederne l'elenco. */
+interface Bar {
+  from: string;
+  to: string;
+  currency: string;
+}
+
+/**
+ * Quello che la pagina mostra: i dati arrivati, insieme alle scelte con cui sono stati chiesti. Cambia tutto in un colpo
+ * (docs/caricamento-senza-scatti.md): il titolo, le righe e i collegamenti parlano sempre degli stessi numeri.
+ */
+interface View {
+  metric: Metric;
+  by: GroupBy;
+  category: { id: number; name: string } | null;
+  series: ExploreSeries;
+  index: number; // la barra guardata
+  groups: ExploreGroups | null; // null: non sono arrivati (l'errore dice perché)
+  movements: Transaction[];
+}
+
 /**
  * Analisi (docs/38): l'esploratore. Che cosa (spese, entrate, netto) × periodo (settimana, mese, 6 mesi, 12 mesi,
  * quest'anno) ×
@@ -82,6 +104,8 @@ export class ExplorePage implements OnInit {
   protected readonly groupings = GROUPINGS;
   protected readonly nameOf = nameOf;
 
+  // Le scelte: cambiano al tocco, accendono i pulsanti e dicono che cosa chiedere. Il contenuto della pagina non le legge:
+  // legge `view`, che le segue quando i dati sono arrivati.
   protected readonly metric = signal<Metric>('EXPENSES');
   protected readonly period = signal<ExplorePeriod>('YEAR_TO_DATE'); // di serie: Quest'anno
   protected readonly by = signal<GroupBy>('CATEGORY');
@@ -91,26 +115,40 @@ export class ExplorePage implements OnInit {
   protected readonly currency = signal<string | null>(null);
   /** La barra scelta; null = l'ultima già successa. */
   protected readonly selected = signal<number | null>(null);
+  /** La barra appena toccata: si accende subito, mentre arrivano i suoi dati. */
+  private readonly picked = signal<number | null>(null);
 
-  protected readonly series = signal<ExploreSeries | null>(null);
-  protected readonly groups = signal<ExploreGroups | null>(null);
-  protected readonly movements = signal<Transaction[]>([]);
+  /**
+   * Quello che si vede. Prima ogni pezzo cambiava per conto suo: toccando una categoria l'elenco si ricreava subito con i
+   * dati vecchi (le barre ripartivano da zero) e di nuovo con quelli nuovi, uno scatto.
+   */
+  protected readonly view = signal<View | null>(null);
+  protected readonly series = computed(() => this.view()?.series ?? null);
+  private readonly groups = computed(() => this.view()?.groups ?? null);
   protected readonly error = signal<string | null>(null);
   protected readonly loading = signal(true);
-  /** I gruppi della barra stanno arrivando: l'elenco di prima è attenuato e non si tocca. */
+  /** Solo l'elenco sta arrivando (un'altra barra, un altro raggruppamento): quello di prima è attenuato e non si tocca. */
   protected readonly groupsLoading = signal(false);
 
-  private lastSeries = 0;
-  private lastGroups = 0;
+  /** Il numero dell'ultima richiesta: toccando in fretta conta solo l'ultima risposta. */
+  private lastRequest = 0;
 
   /** La barra guardata. */
   protected readonly bar = computed(() => {
-    const s = this.series();
-    if (s === null) {
-      return null;
-    }
-    const index = this.selected() ?? lastPastBar(s.bars);
-    return { index, bar: s.bars[index] };
+    const v = this.view();
+    return v === null ? null : { index: v.index, bar: v.series.bars[v.index] };
+  });
+
+  /** La barra accesa nel grafico: quella toccata, anche se i suoi dati stanno ancora arrivando. */
+  protected readonly litBar = computed(() => this.picked() ?? this.bar()?.index ?? null);
+
+  /**
+   * Il raggruppamento acceso. Toccando "Esercente" si accende subito; toccando una categoria, invece, cambiano anche i
+   * pulsanti offerti ("Categoria" sparisce): allora si aspetta, e cambiano insieme al resto.
+   */
+  protected readonly litBy = computed(() => {
+    const v = this.view();
+    return v !== null && v.category?.id !== this.category()?.id ? v.by : this.by();
   });
 
   protected readonly barValues = computed(() => this.series()?.bars.map((b) => b.value) ?? []);
@@ -131,7 +169,7 @@ export class ExplorePage implements OnInit {
   });
 
   protected readonly metricLabel = computed(
-    () => METRICS.find((m) => m.value === this.metric())?.label ?? '',
+    () => METRICS.find((m) => m.value === this.view()?.metric)?.label ?? '',
   );
 
   /** Sopra la cifra: "Spese · Bar e ristoranti · ottobre 2026". */
@@ -142,8 +180,9 @@ export class ExplorePage implements OnInit {
       return '';
     }
     const parts = [this.metricLabel()];
-    if (this.category()) {
-      parts.push(this.category()!.name);
+    const category = this.view()?.category;
+    if (category) {
+      parts.push(category.name);
     }
     parts.push(barName(b.bar, s.unit));
     return parts.join(' · ');
@@ -198,12 +237,13 @@ export class ExplorePage implements OnInit {
   ]);
 
   /** I movimenti della categoria scelta, giorno per giorno. */
-  protected readonly days = computed(() => groupByDay(this.movements(), new Date()));
+  protected readonly days = computed(() => groupByDay(this.view()?.movements ?? [], new Date()));
 
   /** Una categoria si può scegliere toccandola: solo per spese o entrate, raggruppate per categoria. */
-  protected readonly canPickCategory = computed(
-    () => this.metric() !== 'NET' && this.by() === 'CATEGORY' && this.category() === null,
-  );
+  protected readonly canPickCategory = computed(() => {
+    const v = this.view();
+    return v !== null && v.metric !== 'NET' && v.by === 'CATEGORY' && v.category === null;
+  });
 
   /**
    * "Senza categoria" tra le spese o le entrate (docs/43): non si può guardare come una categoria (non è una), ma
@@ -211,18 +251,12 @@ export class ExplorePage implements OnInit {
    */
   protected uncategorizedQuery(row: Row): Record<string, string> | null {
     const b = this.bar();
-    const metric = this.metric();
-    if (
-      row.group.categoryId !== null ||
-      !this.canPickCategory() ||
-      b === null ||
-      metric === 'NET'
-    ) {
+    if (row.group.categoryId !== null || !this.canPickCategory() || b === null) {
       return null;
     }
     return {
       uncategorized: 'true',
-      type: metric === 'EXPENSES' ? 'EXPENSE' : 'INCOME',
+      type: this.view()?.metric === 'EXPENSES' ? 'EXPENSE' : 'INCOME',
       from: b.bar.from,
       to: b.bar.to,
     };
@@ -233,19 +267,20 @@ export class ExplorePage implements OnInit {
    * conto (o di quella categoria, quando non si può sceglierla qui), nel periodo della barra. Null se non c'è niente.
    */
   protected movementsQuery(row: Row): Record<string, string> | null {
+    const v = this.view();
     const b = this.bar();
-    if (b === null) {
+    if (v === null || b === null) {
       return null;
     }
     const query: Record<string, string> = { from: b.bar.from, to: b.bar.to };
-    const metric = this.metric();
+    const metric = v.metric;
     if (metric !== 'NET') {
       query['type'] = metric === 'EXPENSES' ? 'EXPENSE' : 'INCOME';
     }
     const key = row.group.key;
-    if (this.by() === 'MERCHANT' && key) {
+    if (v.by === 'MERCHANT' && key) {
       query['text'] = merchantSearch(key);
-    } else if (this.by() === 'ACCOUNT' && key) {
+    } else if (v.by === 'ACCOUNT' && key) {
       query['accountId'] = key;
     } else if (row.group.categoryId !== null) {
       query['categoryId'] = String(row.group.categoryId);
@@ -284,13 +319,13 @@ export class ExplorePage implements OnInit {
     if (q.has('barra') && Number.isInteger(bar) && bar >= 0) {
       this.selected.set(bar);
     }
-    this.loadSeries();
+    this.load();
     this.api.categories().subscribe({
       next: (categories) => {
         this.kinds.set(new Map(categories.map((c) => [c.id, c.kind])));
         // Un indirizzo con una categoria di spesa e "entrate" (scritto a mano, o vecchio): la si toglie.
         if (this.dropMismatchedCategory()) {
-          this.loadSeries();
+          this.load();
         }
       },
     });
@@ -299,7 +334,7 @@ export class ExplorePage implements OnInit {
   chooseMetric(metric: Metric): void {
     this.metric.set(metric);
     this.dropMismatchedCategory();
-    this.loadSeries();
+    this.load();
   }
 
   /**
@@ -328,140 +363,191 @@ export class ExplorePage implements OnInit {
   choosePeriod(period: ExplorePeriod): void {
     this.period.set(period);
     this.selected.set(null); // nel periodo nuovo si riparte dall'ultima barra
-    this.loadSeries();
+    this.load();
   }
 
   chooseBy(by: GroupBy): void {
     this.by.set(by);
-    this.loadGroups();
+    this.loadList();
   }
 
   pickBar(index: number): void {
+    if (this.view()?.series.period !== this.period()) {
+      return; // sta arrivando un altro periodo: questa barra è di quello di prima
+    }
     this.selected.set(index);
-    this.loadGroups();
+    this.picked.set(index);
+    this.loadList();
   }
 
   pickCategory(row: Row): void {
-    if (!this.canPickCategory() || row.group.categoryId === null) {
+    if (this.loading() || !this.canPickCategory() || row.group.categoryId === null) {
       return;
     }
     this.category.set({ id: row.group.categoryId, name: row.name });
     this.by.set('MERCHANT'); // dentro una categoria, raggruppare per categoria non direbbe niente
-    this.loadSeries();
+    this.load();
   }
 
   clearCategory(): void {
     this.category.set(null);
     this.by.set('CATEGORY');
-    this.loadSeries();
+    this.load();
   }
 
   onCurrency(event: Event): void {
     this.currency.set((event.target as HTMLSelectElement).value);
-    this.loadSeries();
+    this.load();
   }
 
-  private loadSeries(): void {
-    this.remember();
+  /** Tutto da capo: la serie delle barre e, della barra guardata, l'elenco. */
+  private load(): void {
     this.loading.set(true);
-    this.error.set(null);
-    const request = ++this.lastSeries;
-    this.api
-      .exploreSeries({
+    this.fetch(
+      this.api.exploreSeries({
         metric: this.metric(),
         period: this.period(),
         categoryId: this.category()?.id ?? null,
         currency: this.currency(),
-      })
+      }),
+      this.expectedBar(),
+    );
+  }
+
+  /**
+   * La barra che si guarderà, se si sa già prima che arrivi la serie: cambiando categoria, o passando da Spese a
+   * Entrate, i periodi delle barre restano quelli. Così elenco e serie si chiedono insieme e si aspetta la metà; null
+   * se il periodo o la valuta sono altri.
+   */
+  private expectedBar(): Bar | null {
+    const series = this.series();
+    const currency = this.currency();
+    if (
+      series === null ||
+      series.period !== this.period() ||
+      (currency !== null && currency !== series.currency)
+    ) {
+      return null;
+    }
+    const bar = series.bars[this.selected() ?? lastPastBar(series.bars)];
+    return bar ? { from: bar.from, to: bar.to, currency: series.currency } : null;
+  }
+
+  /** Solo l'elenco: le barre restano quelle (un'altra barra, un altro raggruppamento). */
+  private loadList(): void {
+    const series = this.series();
+    if (series === null || this.loading()) {
+      this.load(); // la serie sta già cambiando: quella mostrata è vecchia
+      return;
+    }
+    this.groupsLoading.set(true);
+    this.fetch(of(series));
+  }
+
+  /** Chiede quello che manca e, quando c'è tutto, lo mostra in un colpo solo. */
+  private fetch(series$: Observable<ExploreSeries>, expected: Bar | null = null): void {
+    this.remember();
+    const request = ++this.lastRequest;
+    const choice = { metric: this.metric(), by: this.by(), category: this.category() };
+    const selected = this.selected();
+    const expectedList$ = expected && this.fetchList(choice, expected).pipe(shareReplay(1));
+    expectedList$?.subscribe(); // parte subito, senza aspettare la serie
+    series$
+      .pipe(
+        switchMap((series) => {
+          // Una barra che nella serie nuova non c'è, o non è ancora successa: l'ultima.
+          const valid = selected !== null && series.bars[selected]?.future === false;
+          const index = valid ? selected : lastPastBar(series.bars);
+          const bar = { ...series.bars[index], currency: series.currency };
+          const asExpected =
+            bar.from === expected?.from &&
+            bar.to === expected.to &&
+            bar.currency === expected.currency;
+          const list$ = asExpected && expectedList$ ? expectedList$ : this.fetchList(choice, bar);
+          return list$.pipe(
+            map(({ error, ...list }) => ({
+              view: { ...choice, series, index, ...list },
+              selected: valid ? selected : null,
+              error,
+            })),
+          );
+        }),
+      )
       .subscribe({
-        next: (series) => {
-          if (request !== this.lastSeries) {
-            return;
+        next: ({ view, selected, error }) => {
+          if (request === this.lastRequest) {
+            this.view.set(view);
+            this.selected.set(selected);
+            this.finish(error);
           }
-          const selected = this.selected();
-          if (
-            selected !== null &&
-            (selected >= series.bars.length || series.bars[selected].future)
-          ) {
-            this.selected.set(null);
-          }
-          this.series.set(series);
-          this.loading.set(false);
-          this.loadGroups();
         },
         error: (response) => {
-          if (request === this.lastSeries) {
-            this.error.set(
+          if (request === this.lastRequest) {
+            this.finish(
               response.status === 400
                 ? (response.error?.detail ?? $localize`Richiesta non valida.`)
                 : $localize`Impossibile caricare l'analisi: il backend è avviato?`,
             );
-            this.loading.set(false);
           }
         },
       });
   }
 
-  private loadGroups(): void {
-    this.remember();
-    const s = this.series();
-    const b = this.bar();
-    if (s === null || b === null) {
-      return;
-    }
-    const request = ++this.lastGroups;
-    const categoryId = this.category()?.id ?? null;
-    this.groupsLoading.set(true);
-    this.api
+  /** I gruppi della barra e, con una categoria scelta, i suoi movimenti (al massimo 200: un mese ne ha molti meno). */
+  private fetchList(
+    { metric, by, category }: Pick<View, 'metric' | 'by' | 'category'>,
+    bar: Bar,
+  ): Observable<Pick<View, 'groups' | 'movements'> & { error: string | null }> {
+    const categoryId = category?.id ?? null;
+    const groups$ = this.api
       .exploreGroups({
-        metric: this.metric(),
-        from: b.bar.from,
-        to: b.bar.to,
-        by: this.by(),
+        metric,
+        from: bar.from,
+        to: bar.to,
+        by,
         categoryId,
-        currency: s.currency,
+        currency: bar.currency,
       })
-      .subscribe({
-        next: (groups) => {
-          if (request === this.lastGroups) {
-            this.groups.set(groups);
-            this.groupsLoading.set(false);
-          }
-        },
-        error: (response) => {
-          if (request === this.lastGroups) {
-            // Niente elenco "vecchio" sotto un titolo nuovo: si toglie, e si dice perché.
-            this.groups.set(null);
-            this.groupsLoading.set(false);
-            this.error.set(
-              response.error?.detail ?? $localize`Impossibile caricare i movimenti del periodo.`,
+      .pipe(
+        map((groups) => ({ groups, error: null })),
+        // Niente elenco "vecchio" sotto un titolo nuovo: si toglie, e si dice perché.
+        catchError((response) =>
+          of({
+            groups: null,
+            error: (response.error?.detail ??
+              $localize`Impossibile caricare i movimenti del periodo.`) as string,
+          }),
+        ),
+      );
+    const movements$ =
+      categoryId === null
+        ? of([])
+        : this.api
+            .transactions({
+              accountId: null,
+              type: null,
+              uncategorized: false,
+              from: bar.from,
+              to: bar.to,
+              text: '',
+              categoryId,
+              page: 0,
+              size: 200,
+            })
+            .pipe(
+              map((page) => page.items),
+              catchError(() => of([])), // senza i movimenti la pagina resta utile: si vedono i gruppi
             );
-          }
-        },
-      });
-    // Con una categoria scelta, anche i suoi movimenti della barra (al massimo 200: un mese ne ha molti meno).
-    this.movements.set([]);
-    if (categoryId !== null) {
-      this.api
-        .transactions({
-          accountId: null,
-          type: null,
-          uncategorized: false,
-          from: b.bar.from,
-          to: b.bar.to,
-          text: '',
-          categoryId,
-          page: 0,
-          size: 200,
-        })
-        .subscribe({
-          next: (page) => {
-            if (request === this.lastGroups) {
-              this.movements.set(page.items);
-            }
-          },
-        });
-    }
+    return forkJoin({ list: groups$, movements: movements$ }).pipe(
+      map(({ list, movements }) => ({ ...list, movements })),
+    );
+  }
+
+  private finish(error: string | null): void {
+    this.picked.set(null);
+    this.error.set(error);
+    this.loading.set(false);
+    this.groupsLoading.set(false);
   }
 
   /** Le scelte nell'indirizzo, senza aggiungere un passo alla cronologia (replaceUrl). */
@@ -491,7 +577,9 @@ export class ExplorePage implements OnInit {
       group,
       name:
         group.name ??
-        (this.by() === 'CATEGORY' ? $localize`Senza categoria` : $localize`Senza descrizione`),
+        (this.view()?.by === 'CATEGORY'
+          ? $localize`Senza categoria`
+          : $localize`Senza descrizione`),
       share: total > 0 ? `${Math.round((Math.max(0, group.amount) / total) * 100)}%` : '',
       note: this.privacy.hide(groupNote(group, (v) => this.euros(v, currency))), // anche il segno (docs/42)
       width: Math.max(0, (group.amount / highest) * 100),

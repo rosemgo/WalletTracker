@@ -83,7 +83,7 @@ export class OverviewPage implements OnInit {
    * Il mese dei dati mostrati. Con le frecce il titolo cambia subito, ma i numeri arrivano dopo: fino ad allora restano
    * quelli del mese prima, e tutto ciò che li descrive (le date del grafico, l'etichetta dell'anno) deve restare con
    * loro. Se seguisse il titolo, il grafico ripartirebbe due volte: con i dati vecchi al clic, con quelli nuovi
-   * all'arrivo.
+   * all'arrivo (docs/caricamento-senza-scatti.md).
    */
   private readonly shownMonth = computed(() => this.overview()?.month ?? this.month());
 
@@ -93,7 +93,12 @@ export class OverviewPage implements OnInit {
    * "... a questo punto del mese"), la frase passava da due righe a una e tutta la pagina saliva, per poi riscendere
    * all'arrivo dei dati.
    */
-  private readonly shownIsCurrent = computed(() => this.shownMonth() === this.currentMonth);
+  protected readonly shownIsCurrent = computed(() => this.shownMonth() === this.currentMonth);
+
+  /** "Ottobre 2026", nella legenda del grafico: il mese della linea disegnata, non quello del titolo. */
+  protected readonly shownMonthTitle = computed(() =>
+    capitalized(formatLocalDate(`${this.shownMonth()}-01`, 'monthYear', this.locale)),
+  );
 
   /** "ott", per le date sotto il grafico. */
   protected readonly monthShort = computed(() =>

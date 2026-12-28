@@ -69,6 +69,8 @@ export class LinkPage implements OnInit {
   protected readonly banks = signal<Bank[]>([]);
   protected readonly search = signal('');
   protected readonly loading = signal(true);
+  /** Il numero dell'ultima richiesta: cambiando due paesi di fila conta solo la risposta dell'ultimo. */
+  private lastRequest = 0;
   protected readonly starting = signal<string | null>(null); // la banca che si sta collegando
   protected readonly error = signal<string | null>(null);
   /** La banca da ricollegare, se si arriva da un avviso di consenso in scadenza (/collega?bank=ING&country=IT). */
@@ -127,12 +129,19 @@ export class LinkPage implements OnInit {
   private loadBanks(): void {
     this.loading.set(true);
     this.error.set(null);
+    const request = ++this.lastRequest;
     this.api.banks(this.country()).subscribe({
       next: (banks) => {
+        if (request !== this.lastRequest) {
+          return;
+        }
         this.banks.set(banks);
         this.loading.set(false);
       },
       error: (response) => {
+        if (request !== this.lastRequest) {
+          return;
+        }
         this.banks.set([]);
         this.loading.set(false);
         this.error.set(

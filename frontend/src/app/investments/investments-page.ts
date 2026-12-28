@@ -461,13 +461,15 @@ export class InvestmentsPage implements OnInit {
   private load(): void {
     this.loading.set(true);
     this.error.set(null);
-    this.scrubIndex.set(null);
-    this.incomePick.set(null);
-    this.transferPick.set(null);
     const request = ++this.lastRequest;
     this.api.investments(this.period(), this.currency()).subscribe({
       next: (data) => {
         if (request === this.lastRequest) {
+          // Le barre scelte si dimenticano insieme all'arrivo dei dati nuovi: al tocco, la cifra tornava per un attimo
+          // a quella dell'ultimo mese del periodo che si stava lasciando (docs/caricamento-senza-scatti.md).
+          this.scrubIndex.set(null);
+          this.incomePick.set(null);
+          this.transferPick.set(null);
           this.data.set(data);
           this.loading.set(false);
         }
