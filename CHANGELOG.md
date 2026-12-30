@@ -28,6 +28,9 @@ changes something important for those who use it.
     can split them whenever you want;
   - tapping a merchant in Analysis opens exactly the transactions counted in that row (before, it searched for the name,
     and there could be more). Each one keeps the original text of the bank, and the categories do not change.
+- **Libraries updated for security.** Some libraries had known vulnerabilities, fixed by their authors (Spring Boot,
+  Tomcat, Guava, Angular). WalletTracker does not use the faulty parts, so your data does not appear to be exposed:
+  updating them removes the doubt anyway.
 
 ## 1.3.5
 

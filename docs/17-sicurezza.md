@@ -161,7 +161,11 @@ Sono impostazioni del repository, non codice: le puoi attivare solo tu, da **Set
 (i nomi delle voci potrebbero variare leggermente).
 
 - **Dependabot alerts** e **Dependabot security updates**: avvisi e pull request per le librerie vulnerabili.
-  Il file `dependabot.yml` gestisce gli aggiornamenti periodici; gli avvisi si attivano da qui;
+  Il file `dependabot.yml` gestisce gli aggiornamenti periodici; gli avvisi si attivano da qui. Quando arriva un
+  avviso, due domande: la libreria sta nell'app che gira o solo negli strumenti di sviluppo (`npm audit --omit=dev`)? E
+  usiamo davvero la parte difettosa? Le risposte dicono quanta fretta c'è; aggiornare conviene comunque. Se la libreria
+  arriva da un'altra che non si aggiorna, la versione corretta si scrive in `dependencyManagement` (`backend/pom.xml`:
+  è il caso di Guava). E il server di sviluppo (`npm start`) non va mai aperto alla rete con `--host`;
 - **Secret scanning** e **Push protection**: GitHub blocca un push che contiene un segreto riconoscibile
   (chiavi API, chiavi private...). È una rete di sicurezza in più oltre al `.gitignore`;
 - **Private vulnerability reporting**: permette a chiunque di segnalarti una vulnerabilità in privato,

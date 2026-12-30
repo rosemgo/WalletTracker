@@ -27,6 +27,9 @@ stesse sezioni, e una novità si scrive in tutte e due. I numeri seguono la rego
     scegli con chi contarlo, e vale anche per i movimenti futuri. Si annulla con un tocco, e si può separare quando vuoi;
   - toccando un esercente in Analisi si aprono esattamente i movimenti contati in quella riga (prima si cercava il nome,
     e potevano essere di più). Ognuno conserva il testo originale della banca, e le categorie non cambiano.
+- **Librerie aggiornate per la sicurezza.** Alcune librerie avevano vulnerabilità note, corrette dai loro autori (Spring
+  Boot, Tomcat, Guava, Angular). WalletTracker non usa le parti difettose, quindi i tuoi dati non risultano esposti:
+  aggiornarle toglie comunque il dubbio.
 
 ## 1.3.5
 

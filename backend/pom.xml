@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.1.4</version>
         <relativePath/>
     </parent>
 
@@ -20,6 +20,7 @@
     <properties>
         <java.version>21</java.version>
         <spring-ai.version>2.0.2</spring-ai.version>
+        <guava.version>33.7.2-android</guava.version>
     </properties>
 
     <!--
@@ -34,6 +35,16 @@
                 <version>${spring-ai.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <!--
+                Guava arriva con la libreria dell'IA di Google, in una versione con una vulnerabilità nota
+                (CVE-2026-102554), e nessun aggiornamento di Spring la cambia: la versione corretta la scriviamo noi.
+                Si può togliere quando la libreria di Google ne chiede una uguale o più nuova.
+            -->
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
